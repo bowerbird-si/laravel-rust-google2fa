@@ -22,7 +22,11 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 - PHP 8.4 conformance suite with 96 fixtures generated from `pragmarx/google2fa` `v9.1.0`.
 - Constant-time Base32 decoding and encoding, fixed-work expected-code rendering, zeroized HMAC
   state, digests and expected codes, and a constant-time `PartialEq` for `Google2Fa`.
-- Fail-closed adapter behaviour: a 2FA session without `auth_time` expires when `lifetime` is set,
+- Fail-closed adapter behaviour: cached 2FA session approvals are bound to the authenticated user ID
+  (`user_subject(&user)`) and active secret digest (`google2fa.auth_binding`), stale approvals are
+  cleared on account switch, secret rotation/removal, guest transitions, disabled intervals, or
+  malformed secrets, a 2FA session without `auth_time` expires when `lifetime` is set (and across
+  clock rollbacks exceeding `lifetime`), replay protection requires atomic counter advancement,
   the middlewares read the code from the request body only, and `OTP_*` variables are parsed with
   `Env::get` so invalid values are reported by `Env::validate`.
 - Threat model (`design/threat-model.md`) and `libFuzzer` targets for Base32 decoding, OTP
