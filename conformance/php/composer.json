@@ -1,0 +1,13 @@
+{
+    "name": "bowerbird-si/laravel-rust-google2fa-conformance",
+    "description": "The PHP oracle for laravel-rust-google2fa's conformance fixtures.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "pragmarx/google2fa-laravel": "v3.0.1"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "laravel-rust-google2fa"
+description = "Rust port of pragmarx/google2fa-laravel: rust port of pragmarx/google2fa and pragmarx/google2fa-laravel: RFC 6238 TOTP two-factor authentication for Laravel for Rust. Community package, not affiliated with Laravel."
+documentation = "https://docs.rs/laravel-rust-google2fa"
+readme = "README.md"
+keywords = ["laravel", "google2fa", "google2fa-laravel", "pragmarx"]
+categories = ["web-programming"]
+include = ["src/**", "examples/**", "README.md", "LICENSE", "NOTICE", "Cargo.toml"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
