@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::authenticator::{
-    Authenticator, LaravelSessionStore, NoopSessionStore, OtpStatus, compute_auth_binding,
+    Authenticator, LaravelSessionStore, NoopSessionStore, OtpStatus, compute_auth_binding, user_subject,
 };
 use crate::config::Google2FaConfig;
 
@@ -321,20 +321,31 @@ where
     }
 
     let Some(user) = request.user::<U>().await? else {
+        if !stateless && let Ok(session) = request.session() {
+            let session = session.clone();
+            let mut store = LaravelSessionStore::new(&session);
+            let mut auth = Authenticator::boot(&service, &mut store);
+            auth.logout();
+        }
         return Ok(next.run(request).await);
     };
 
     let Some(secret) = user.google2fa_secret().filter(|s| !s.is_empty()) else {
+        if !stateless && let Ok(session) = request.session() {
+            let session = session.clone();
+            let mut store = LaravelSessionStore::new(&session);
+            let mut auth = Authenticator::boot(&service, &mut store);
+            auth.logout();
+        }
         return Ok(next.run(request).await);
     };
 
-    let subject = serde_json::to_string(&user.auth_id())
-        .map_err(|err| laravel::Error::msg(format!("failed to serialize authenticatable user id: {err}")))?;
+    let subject = user_subject(&user)?;
 
     // Validate the user's current stored secret and compute its user+credential binding BEFORE
     // trusting any cached 2FA session approval.
     let binding = match service.google2fa().base32_decode(secret) {
-        Ok(raw) => compute_auth_binding(Some(&subject), &raw),
+        Ok(raw) => compute_auth_binding(&subject, &raw),
         Err(err) => {
             if !stateless && let Ok(session) = request.session() {
                 let session = session.clone();
@@ -366,8 +377,8 @@ where
     let otp_status = if stateless {
         let mut store = NoopSessionStore;
         let mut auth = Authenticator::boot_stateless(&service, &mut store);
-        auth.check_otp_for(
-            Some(&subject),
+        auth.check_otp(
+            &subject,
             secret,
             otp_input.as_deref().map(String::as_str),
             now_unix_secs,
@@ -377,8 +388,8 @@ where
         let session = request.session()?.clone();
         let mut store = LaravelSessionStore::new(&session);
         let mut auth = Authenticator::boot(&service, &mut store);
-        auth.check_otp_for(
-            Some(&subject),
+        auth.check_otp(
+            &subject,
             secret,
             otp_input.as_deref().map(String::as_str),
             now_unix_secs,

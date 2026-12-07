@@ -17,8 +17,8 @@ use laravel::testing::MakesHttpRequests;
 use laravel_rust_google2fa::{
     Algorithm, Authenticator, AuthenticatorError, ErrorMessages, Google2FaConfig, Google2FaError,
     Google2FaMiddleware, Google2FaService, Google2FaServiceProvider, Google2FaStatelessMiddleware,
-    HasTwoFactorSecret, MemorySessionStore, NoopSessionStore, OtpStatus, SESSION_AUTH_BINDING,
-    SESSION_AUTH_PASSED, SESSION_AUTH_TIME, SESSION_OTP_TIMESTAMP, TwoFactorSession,
+    HasTwoFactorSecret, LaravelSessionStore, MemorySessionStore, NoopSessionStore, OtpStatus,
+    SESSION_AUTH_BINDING, SESSION_AUTH_PASSED, SESSION_AUTH_TIME, SESSION_OTP_TIMESTAMP, TwoFactorSession,
 };
 
 const SECRET: &str = "ADUMJO5634NPDEKW";
@@ -171,11 +171,17 @@ fn authenticator_login_logout_expiration_and_keep_alive() -> Result<(), Authenti
         assert!(!Authenticator::<MemorySessionStore>::is_activated(None));
         assert!(!Authenticator::<MemorySessionStore>::is_activated(Some("")));
 
-        assert!(!auth.is_authenticated(Some(SECRET), None, NOW)?);
-        assert_eq!(auth.check_otp(SECRET, Some(""), NOW)?, OtpStatus::Empty);
-        assert_eq!(auth.check_otp(SECRET, Some("000000"), NOW)?, OtpStatus::Invalid);
-        assert_eq!(auth.check_otp(SECRET, Some("512396"), NOW)?, OtpStatus::Valid);
-        assert!(auth.is_authenticated(Some(SECRET), None, NOW + 30)?);
+        assert!(!auth.is_authenticated("user-1", Some(SECRET), None, NOW)?);
+        assert_eq!(auth.check_otp("user-1", SECRET, Some(""), NOW)?, OtpStatus::Empty);
+        assert_eq!(
+            auth.check_otp("user-1", SECRET, Some("000000"), NOW)?,
+            OtpStatus::Invalid
+        );
+        assert_eq!(
+            auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
+            OtpStatus::Valid
+        );
+        assert!(auth.is_authenticated("user-1", Some(SECRET), None, NOW + 30)?);
     }
 
     assert_eq!(
@@ -190,7 +196,7 @@ fn authenticator_login_logout_expiration_and_keep_alive() -> Result<(), Authenti
     // Advance 3 minutes (> 1 minute lifetime): expired and logged out.
     {
         let mut auth = Authenticator::boot(&service, &mut session);
-        assert!(!auth.is_authenticated(Some(SECRET), None, NOW + 30 + 180)?);
+        assert!(!auth.is_authenticated("user-1", Some(SECRET), None, NOW + 30 + 180)?);
     }
     assert_eq!(
         session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
@@ -209,7 +215,10 @@ fn authenticator_forbid_old_passwords_blocks_replay() -> Result<(), Authenticato
     let mut session = MemorySessionStore::new();
 
     let mut auth = Authenticator::boot(&service, &mut session);
-    assert_eq!(auth.check_otp(SECRET, Some("512396"), NOW)?, OtpStatus::Valid);
+    assert_eq!(
+        auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
+        OtpStatus::Valid
+    );
     assert_eq!(auth.session_key(SESSION_OTP_TIMESTAMP), "google2fa.otp_timestamp");
 
     // Replaying the same counter fails; next time-step counter (`26_213_401` -> "410272") passes.
@@ -230,9 +239,9 @@ fn authenticator_stateless_and_remember_and_error_messages() -> Result<(), Authe
     let mut store = MemorySessionStore::new();
     let mut auth = Authenticator::boot_stateless(&service, &mut store);
     assert!(auth.is_stateless());
-    assert!(auth.is_authenticated(Some(SECRET), Some("512396"), NOW)?);
+    assert!(auth.is_authenticated("user-1", Some(SECRET), Some("512396"), NOW)?);
     // Stateless does NOT persist to session, so a follow-up request without an OTP fails.
-    assert!(!auth.is_authenticated(Some(SECRET), None, NOW)?);
+    assert!(!auth.is_authenticated("user-1", Some(SECRET), None, NOW)?);
 
     assert_eq!(
         Authenticator::<NoopSessionStore>::make_challenge_status(true, OtpStatus::Empty),
@@ -264,10 +273,12 @@ fn authenticator_stateless_and_remember_and_error_messages() -> Result<(), Authe
         Err(AuthenticatorError::EmptyOneTimePassword(msg)) if msg == "EMPTY OTP"
     ));
 
-    // Remember-me helper in stateful mode
+    // Remember-me helper in stateful mode binds to (subject, secret).
     auth.set_stateless(false);
-    auth.login_via_remember(true, Some(SECRET), NOW);
-    assert!(auth.two_factor_auth_still_valid(NOW));
+    assert!(auth.login_via_remember(true, "user-1", Some(SECRET), NOW)?);
+    assert!(auth.two_factor_auth_still_valid("user-1", SECRET, NOW)?);
+    // A different subject sharing the exact same secret must NOT inherit the approval.
+    assert!(!auth.two_factor_auth_still_valid("user-2", SECRET, NOW)?);
 
     Ok(())
 }
@@ -431,16 +442,16 @@ fn from_env_accepts_framework_booleans_and_reports_invalid_values() {
 }
 
 #[test]
-fn authenticator_expires_session_without_auth_time_when_lifetime_is_set() {
+fn authenticator_expires_session_without_auth_time_when_lifetime_is_set() -> Result<(), Google2FaError> {
     let service = Google2FaService::new(Google2FaConfig::new().with_lifetime(5));
     let mut session = MemorySessionStore::new();
     session.put_bool(&format!("google2fa.{SESSION_AUTH_PASSED}"), true);
 
     {
         let mut auth = Authenticator::boot(&service, &mut session);
-        // `auth_passed` without `auth_time` cannot prove freshness: fail closed and log out.
-        assert!(!auth.two_factor_auth_still_valid(NOW));
-        assert!(!auth.can_pass_without_checking_otp(Some(SECRET), NOW));
+        // `auth_passed` without `auth_time` (or binding) cannot prove freshness: fail closed and log out.
+        assert!(!auth.two_factor_auth_still_valid("user-1", SECRET, NOW)?);
+        assert!(!auth.can_pass_without_checking_otp("user-1", Some(SECRET), NOW)?);
     }
     assert_eq!(
         session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
@@ -450,13 +461,14 @@ fn authenticator_expires_session_without_auth_time_when_lifetime_is_set() {
     // A clock rollback larger than `lifetime` expires the session and logs it out (matching PHP's
     // absolute minute difference so a rollback cannot extend a finite lifetime).
     let mut auth = Authenticator::boot(&service, &mut session);
-    auth.login(NOW);
-    assert!(auth.two_factor_auth_still_valid(NOW - 60));
-    assert!(!auth.two_factor_auth_still_valid(NOW - 3_600));
+    auth.login("user-1", SECRET, NOW)?;
+    assert!(auth.two_factor_auth_still_valid("user-1", SECRET, NOW - 60)?);
+    assert!(!auth.two_factor_auth_still_valid("user-1", SECRET, NOW - 3_600)?);
     assert_eq!(
         session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
         None
     );
+    Ok(())
 }
 
 /// Shared mutable user store used to test account switching, secret rotation, and malformed
@@ -557,6 +569,25 @@ fn build_mutable_http_app(users: MutableUsers, config: Google2FaConfig) -> Appli
                         Ok::<_, laravel::Error>("logged-in-2")
                     }
                 });
+                let ur = route_users.clone();
+                route.post(
+                    "/remember/1",
+                    move |auth: laravel::auth::Auth<TestUser>, session: laravel::session::Session| {
+                        let ur = ur.clone();
+                        async move {
+                            let user = ur.get(1).ok_or_else(|| laravel::Error::msg("missing user 1"))?;
+                            auth.login(&user).await?;
+                            let service = laravel::resolve::<Google2FaService>().await?;
+                            let now = SystemTime::now()
+                                .duration_since(UNIX_EPOCH)
+                                .map_or(0, |d| d.as_secs());
+                            let mut store = LaravelSessionStore::new(&session);
+                            let mut g2fa_auth = Authenticator::boot(&service, &mut store);
+                            g2fa_auth.login_via_remember_user(true, &user, now)?;
+                            Ok::<_, laravel::Error>("remembered-1")
+                        }
+                    },
+                );
                 route.get("/home", || async { "we are home" }).middleware(
                     Google2FaMiddleware::<TestUser>::new().on_challenge(|ctx| {
                         Response::new(format!("challenge:{}:{}", ctx.status.as_u16(), ctx.message))
@@ -655,6 +686,45 @@ async fn middleware_invalidates_approval_on_account_switch_rotation_and_malforme
     after_restore.assert_ok();
     after_restore.assert_see("challenge:200:");
 
+    // 5. Removing a secret (unenrolling) clears the cached approval so restoring the same secret
+    //    later does NOT silently revive the old approval.
+    let otp_before_remove = service.get_current_otp(SECOND_SECRET)?;
+    let verified_before_remove = app
+        .post("/verify")
+        .with_cookies_from(&after_restore)
+        .json(serde_json::json!({ "one_time_password": otp_before_remove }))
+        .await;
+    verified_before_remove.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&verified_before_remove)
+        .await
+        .assert_see("we are home");
+
+    users.set_secret(2, None);
+    let unenrolled_home = app.get("/home").with_cookies_from(&verified_before_remove).await;
+    unenrolled_home.assert_ok();
+    unenrolled_home.assert_see("we are home");
+
+    users.set_secret(2, Some(SECOND_SECRET.to_owned()));
+    let reenrolled_home = app.get("/home").with_cookies_from(&unenrolled_home).await;
+    reenrolled_home.assert_ok();
+    reenrolled_home.assert_see("challenge:200:");
+
+    // 6. Remember-me login via `login_via_remember_user` uses the exact same subject binding as
+    //    `Google2FaMiddleware`, unlocking protected routes for User 1 but not User 2.
+    let remembered = app.post("/remember/1").await;
+    remembered.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&remembered)
+        .await
+        .assert_see("we are home");
+    let switch_after_remember = app.post("/login/2").with_cookies_from(&remembered).await;
+    switch_after_remember.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&switch_after_remember)
+        .await
+        .assert_see("challenge:200:");
+
     Ok(())
 }
 
@@ -666,8 +736,11 @@ fn authenticator_clears_approval_on_secret_change_and_enforces_atomic_counter_ad
 
     {
         let mut auth = Authenticator::boot(&service, &mut session);
-        assert_eq!(auth.check_otp(SECRET, Some("512396"), NOW)?, OtpStatus::Valid);
-        assert!(auth.is_authenticated(Some(SECRET), None, NOW)?);
+        assert_eq!(
+            auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
+            OtpStatus::Valid
+        );
+        assert!(auth.is_authenticated("user-1", Some(SECRET), None, NOW)?);
     }
     assert!(
         session
@@ -676,8 +749,22 @@ fn authenticator_clears_approval_on_secret_change_and_enforces_atomic_counter_ad
     );
     {
         let mut auth = Authenticator::boot(&service, &mut session);
+        // Same secret for a different subject must clear approval and fail.
+        assert!(!auth.is_authenticated("user-2", Some(SECRET), None, NOW)?);
+    }
+    assert_eq!(
+        session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
+        None
+    );
+
+    {
+        let mut auth = Authenticator::boot(&service, &mut session);
+        assert_eq!(
+            auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
+            OtpStatus::Valid
+        );
         // Rotating to another secret clears the stale approval and demands a fresh OTP.
-        assert!(!auth.is_authenticated(Some(SECOND_SECRET), None, NOW)?);
+        assert!(!auth.is_authenticated("user-1", Some(SECOND_SECRET), None, NOW)?);
     }
     assert_eq!(
         session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
@@ -687,6 +774,17 @@ fn authenticator_clears_approval_on_secret_change_and_enforces_atomic_counter_ad
         session.get_str(&format!("google2fa.{SESSION_AUTH_BINDING}")),
         None
     );
+
+    // Removing the secret clears the cached approval so restoring the same secret requires OTP again.
+    {
+        let mut auth = Authenticator::boot(&service, &mut session);
+        assert_eq!(
+            auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
+            OtpStatus::Valid
+        );
+        assert!(auth.is_authenticated("user-1", None, None, NOW)?);
+        assert!(!auth.is_authenticated("user-1", Some(SECRET), None, NOW)?);
+    }
 
     // Simulate a backing store where a concurrent request already advanced `otp_timestamp`
     // between read and write (`advance_u64_if_greater` returns false).
@@ -724,8 +822,11 @@ fn authenticator_clears_approval_on_secret_change_and_enforces_atomic_counter_ad
         inner: MemorySessionStore::new(),
     };
     let mut auth = Authenticator::boot(&service, &mut raced);
-    assert_eq!(auth.check_otp(SECRET, Some("512396"), NOW)?, OtpStatus::Invalid);
-    assert!(!auth.two_factor_auth_still_valid(NOW));
+    assert_eq!(
+        auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
+        OtpStatus::Invalid
+    );
+    assert!(!auth.two_factor_auth_still_valid("user-1", SECRET, NOW)?);
     Ok(())
 }
 

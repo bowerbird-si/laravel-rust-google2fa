@@ -203,13 +203,18 @@ Trust boundaries:
 - **Risk:** fail-open paths in the middleware: a disabled flag, a missing user or secret, a session
   without a timestamp, a malformed stored secret, an OTP read from a logged URL, or a fixed session.
 - **Mitigation:**
-  - **User and credential binding:** `handle_middleware`
-    (`crates/laravel-rust-google2fa/src/laravel_adapter.rs`) validates the user's current stored
-    secret and computes a domain-separated SHA-256 digest of `(user_id, raw_secret)` stored in
-    `google2fa.auth_binding` before honoring any cached session approval. Switching accounts in the
-    same session, rotating the user's secret, or encountering a malformed stored secret clears the
-    stale approval (`logout`) and forces re-verification or fails closed (test
+  - **User and credential binding:** both `handle_middleware`
+    (`crates/laravel-rust-google2fa/src/laravel_adapter.rs`) and every direct `Authenticator`
+    authentication check (`authenticator.rs`) require a subject identifier (`user_subject` for
+    `Authenticatable` users) and validate the active secret, computing a domain-separated SHA-256
+    digest of `(subject, raw_secret)` stored in `google2fa.auth_binding` before honoring any cached
+    session approval. Switching accounts in the same session, rotating a secret, removing a secret
+    (unenrolling), logging out to a guest session, or encountering a malformed stored secret clears
+    the stale approval (`logout`) so previously approved sessions cannot be reused if the old secret
+    is restored (test
     `middleware_invalidates_approval_on_account_switch_rotation_and_malformed_secret`).
+    `Authenticator::login_via_remember_user` uses the exact same `user_subject` encoding as
+    `Google2FaMiddleware`.
   - **Fail closed on errors:** in `handle_middleware` (`crates/laravel-rust-google2fa/src/laravel_adapter.rs`)
     any invalid stored secret or `Authenticator::check_otp_for` error (clock before 1970) clears
     stale approval and becomes a `laravel::Error`; the protected handler never runs.

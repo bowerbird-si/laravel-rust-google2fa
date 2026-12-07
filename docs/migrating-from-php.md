@@ -37,7 +37,7 @@ This guide maps `pragmarx/google2fa` (`v9.1.0`) and `pragmarx/google2fa-laravel`
 | `Support\Authenticator` | `Authenticator::boot` / `Authenticator::boot_stateless` |
 | `Constants::OTP_EMPTY` / `OTP_VALID` / `OTP_INVALID` | `OtpStatus::Empty` / `OtpStatus::Valid` / `OtpStatus::Invalid` |
 | `otp_secret_column` on Eloquent model | `HasTwoFactorSecret` trait on your `Authenticatable` user |
-| `Listeners\LoginViaRemember` | `Authenticator::login_via_remember` |
+| `Listeners\LoginViaRemember` | `Authenticator::login_via_remember_user` / `Authenticator::login_via_remember` |
 
 ## Before and after
 
