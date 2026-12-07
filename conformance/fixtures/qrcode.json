@@ -1,0 +1,37 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.4.27",
+        "packages": {
+            "paragonie/constant_time_encoding": "v3.1.5",
+            "pragmarx/google2fa": "v9.1.0"
+        }
+    },
+    "group": "qrcode",
+    "cases": [
+        {
+            "id": "qr-default-simple",
+            "out": "otpauth://totp/company:holder?secret=ADUMJO5634NPDEKW&issuer=company&algorithm=SHA1&digits=6&period=30"
+        },
+        {
+            "id": "qr-spaces-and-email-plus",
+            "out": "otpauth://totp/Acme%20Corp:user%2Bpragmarx%40example.com?secret=ADUMJO5634NPDEKW&issuer=Acme%20Corp&algorithm=SHA1&digits=6&period=30"
+        },
+        {
+            "id": "qr-unicode-and-specials",
+            "out": "otpauth://totp/Caf%C3%A9%20%26%20Co%20%2F%20%E6%97%A5%E6%9C%AC%E8%AA%9E:user%3Aname%3D1%262%3F3%234?secret=ADUMJO5634NPDEKW&issuer=Caf%C3%A9%20%26%20Co%20%2F%20%E6%97%A5%E6%9C%AC%E8%AA%9E&algorithm=SHA1&digits=6&period=30"
+        },
+        {
+            "id": "qr-rfc3986-unreserved-chars",
+            "out": "otpauth://totp/App-Name_1.0~beta:alice-bob_1.2~3?secret=ADUMJO5634NPDEKW&issuer=App-Name_1.0~beta&algorithm=SHA1&digits=6&period=30"
+        },
+        {
+            "id": "qr-sha256-8digits-60s",
+            "out": "otpauth://totp/BookStack%20Wiki:admin%40example.org?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=BookStack%20Wiki&algorithm=SHA256&digits=8&period=60"
+        },
+        {
+            "id": "qr-sha512-7digits-15s",
+            "out": "otpauth://totp/Security%20Labs:ops%2B2fa%40example.net?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Security%20Labs&algorithm=SHA512&digits=7&period=15"
+        }
+    ]
+}

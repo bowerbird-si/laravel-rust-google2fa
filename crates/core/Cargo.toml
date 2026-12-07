@@ -1,0 +1,30 @@
+[package]
+name = "laravel-rust-google2fa-core"
+description = "Rust port of pragmarx/google2fa-laravel: framework-free RFC 6238 TOTP and RFC 4226 HOTP core (pragmarx/google2fa). Community package, not affiliated with Laravel."
+documentation = "https://docs.rs/laravel-rust-google2fa-core"
+readme = "README.md"
+keywords = ["laravel", "google2fa", "google2fa-laravel", "pragmarx", "totp"]
+categories = ["authentication", "cryptography", "web-programming"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE", "Cargo.toml"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+hmac.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -5,7 +5,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
-        "pragmarx/google2fa-laravel": "v3.0.1"
+        "pragmarx/google2fa": "9.1.0"
     },
     "config": {
         "sort-packages": true

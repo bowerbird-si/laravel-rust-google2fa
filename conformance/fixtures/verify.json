@@ -1,0 +1,137 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.4.27",
+        "packages": {
+            "paragonie/constant_time_encoding": "v3.1.5",
+            "pragmarx/google2fa": "v9.1.0"
+        }
+    },
+    "group": "verify",
+    "cases": [
+        {
+            "id": "verify-sha1-window2-minus2",
+            "out": true
+        },
+        {
+            "id": "verify-sha1-window2-minus1",
+            "out": true
+        },
+        {
+            "id": "verify-sha1-window2-exact",
+            "out": true
+        },
+        {
+            "id": "verify-sha1-window2-plus1",
+            "out": true
+        },
+        {
+            "id": "verify-sha1-window2-plus2",
+            "out": true
+        },
+        {
+            "id": "verify-sha1-window2-outside-plus3",
+            "out": false
+        },
+        {
+            "id": "verify-sha1-window2-outside-minus3",
+            "out": false
+        },
+        {
+            "id": "verify-sha1-window0-rejects-drift",
+            "out": false
+        },
+        {
+            "id": "verify-sha1-window0-accepts-exact",
+            "out": true
+        },
+        {
+            "id": "verify-alias-swapped-args",
+            "out": true
+        },
+        {
+            "id": "verify-sha256-window2-exact",
+            "out": true
+        },
+        {
+            "id": "verify-sha256-window2-plus2",
+            "out": true
+        },
+        {
+            "id": "verify-sha256-window2-outside",
+            "out": false
+        },
+        {
+            "id": "verify-sha512-window2-exact",
+            "out": true
+        },
+        {
+            "id": "verify-sha512-window2-plus2",
+            "out": true
+        },
+        {
+            "id": "verify-sha512-window2-outside",
+            "out": false
+        },
+        {
+            "id": "verify-newer-sha1-rejects-older",
+            "out": false
+        },
+        {
+            "id": "verify-newer-sha1-rejects-equal",
+            "out": false
+        },
+        {
+            "id": "verify-newer-sha1-accepts-newer",
+            "out": 26213402
+        },
+        {
+            "id": "verify-newer-sha1-rejects-outside-window",
+            "out": false
+        },
+        {
+            "id": "verify-newer-sha256-accepts-newer",
+            "out": 26213402
+        },
+        {
+            "id": "verify-newer-sha256-rejects-equal",
+            "out": false
+        },
+        {
+            "id": "verify-newer-sha512-accepts-newer",
+            "out": 26213402
+        },
+        {
+            "id": "verify-newer-sha512-rejects-equal",
+            "out": false
+        },
+        {
+            "id": "verify-7digit-code",
+            "out": true
+        },
+        {
+            "id": "verify-rejects-non-digit-code",
+            "out": false
+        },
+        {
+            "id": "verify-rejects-wrong-length-code",
+            "out": false
+        },
+        {
+            "id": "verify-rejects-space-by-default",
+            "out": false
+        },
+        {
+            "id": "verify-short-secret-error",
+            "out": {
+                "error": "secret_key_too_short"
+            }
+        },
+        {
+            "id": "set-algorithm-invalid-md5",
+            "out": {
+                "error": "invalid_algorithm"
+            }
+        }
+    ]
+}

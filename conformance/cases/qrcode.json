@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "qr-default-simple",
+      "fn": "get_qr_code_url",
+      "company": "company",
+      "holder": "holder",
+      "secret": "ADUMJO5634NPDEKW"
+    },
+    {
+      "id": "qr-spaces-and-email-plus",
+      "fn": "get_qr_code_url",
+      "company": "Acme Corp",
+      "holder": "user+pragmarx@example.com",
+      "secret": "ADUMJO5634NPDEKW"
+    },
+    {
+      "id": "qr-unicode-and-specials",
+      "fn": "get_qr_code_url",
+      "company": "Café & Co / 日本語",
+      "holder": "user:name=1&2?3#4",
+      "secret": "ADUMJO5634NPDEKW"
+    },
+    {
+      "id": "qr-rfc3986-unreserved-chars",
+      "fn": "get_qr_code_url",
+      "company": "App-Name_1.0~beta",
+      "holder": "alice-bob_1.2~3",
+      "secret": "ADUMJO5634NPDEKW"
+    },
+    {
+      "id": "qr-sha256-8digits-60s",
+      "fn": "get_qr_code_url",
+      "algorithm": "sha256",
+      "digits": 8,
+      "period": 60,
+      "company": "BookStack Wiki",
+      "holder": "admin@example.org",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    },
+    {
+      "id": "qr-sha512-7digits-15s",
+      "fn": "get_qr_code_url",
+      "algorithm": "sha512",
+      "digits": 7,
+      "period": 15,
+      "company": "Security Labs",
+      "holder": "ops+2fa@example.net",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    }
+  ]
+}

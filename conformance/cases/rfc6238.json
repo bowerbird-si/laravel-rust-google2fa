@@ -1,0 +1,178 @@
+{
+  "cases": [
+    {
+      "id": "rfc6238-sha1-59",
+      "fn": "oath_totp",
+      "algorithm": "sha1",
+      "digits": 8,
+      "period": 30,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "unix_secs": 59
+    },
+    {
+      "id": "rfc6238-sha1-1111111109",
+      "fn": "oath_totp",
+      "algorithm": "sha1",
+      "digits": 8,
+      "period": 30,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "unix_secs": 1111111109
+    },
+    {
+      "id": "rfc6238-sha1-1111111111",
+      "fn": "oath_totp",
+      "algorithm": "sha1",
+      "digits": 8,
+      "period": 30,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "unix_secs": 1111111111
+    },
+    {
+      "id": "rfc6238-sha1-1234567890",
+      "fn": "oath_totp",
+      "algorithm": "sha1",
+      "digits": 8,
+      "period": 30,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "unix_secs": 1234567890
+    },
+    {
+      "id": "rfc6238-sha1-2000000000",
+      "fn": "oath_totp",
+      "algorithm": "sha1",
+      "digits": 8,
+      "period": 30,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "unix_secs": 2000000000
+    },
+    {
+      "id": "rfc6238-sha1-20000000000",
+      "fn": "oath_totp",
+      "algorithm": "sha1",
+      "digits": 8,
+      "period": 30,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "unix_secs": 20000000000
+    },
+    {
+      "id": "rfc6238-sha256-59",
+      "fn": "oath_totp",
+      "algorithm": "sha256",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "unix_secs": 59
+    },
+    {
+      "id": "rfc6238-sha256-1111111109",
+      "fn": "oath_totp",
+      "algorithm": "sha256",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "unix_secs": 1111111109
+    },
+    {
+      "id": "rfc6238-sha256-1111111111",
+      "fn": "oath_totp",
+      "algorithm": "sha256",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "unix_secs": 1111111111
+    },
+    {
+      "id": "rfc6238-sha256-1234567890",
+      "fn": "oath_totp",
+      "algorithm": "sha256",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "unix_secs": 1234567890
+    },
+    {
+      "id": "rfc6238-sha256-2000000000",
+      "fn": "oath_totp",
+      "algorithm": "sha256",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "unix_secs": 2000000000
+    },
+    {
+      "id": "rfc6238-sha256-20000000000",
+      "fn": "oath_totp",
+      "algorithm": "sha256",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA",
+      "unix_secs": 20000000000
+    },
+    {
+      "id": "rfc6238-sha512-59",
+      "fn": "oath_totp",
+      "algorithm": "sha512",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "unix_secs": 59
+    },
+    {
+      "id": "rfc6238-sha512-1111111109",
+      "fn": "oath_totp",
+      "algorithm": "sha512",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "unix_secs": 1111111109
+    },
+    {
+      "id": "rfc6238-sha512-1111111111",
+      "fn": "oath_totp",
+      "algorithm": "sha512",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "unix_secs": 1111111111
+    },
+    {
+      "id": "rfc6238-sha512-1234567890",
+      "fn": "oath_totp",
+      "algorithm": "sha512",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "unix_secs": 1234567890
+    },
+    {
+      "id": "rfc6238-sha512-2000000000",
+      "fn": "oath_totp",
+      "algorithm": "sha512",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "unix_secs": 2000000000
+    },
+    {
+      "id": "rfc6238-sha512-20000000000",
+      "fn": "oath_totp",
+      "algorithm": "sha512",
+      "digits": 8,
+      "period": 30,
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA",
+      "unix_secs": 20000000000
+    }
+  ]
+}

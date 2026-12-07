@@ -1,0 +1,115 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.4.27",
+        "packages": {
+            "paragonie/constant_time_encoding": "v3.1.5",
+            "pragmarx/google2fa": "v9.1.0"
+        }
+    },
+    "group": "base32",
+    "cases": [
+        {
+            "id": "to-base32-empty",
+            "out": ""
+        },
+        {
+            "id": "to-base32-pragmarx",
+            "out": "KBZGCZ3NMFJFQ"
+        },
+        {
+            "id": "to-base32-ant",
+            "out": "MFXHI"
+        },
+        {
+            "id": "to-base32-rfc-sha1-key",
+            "out": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+        },
+        {
+            "id": "to-base32-binary-high-bytes",
+            "out": "GEZDGNH27P6P37X7"
+        },
+        {
+            "id": "decode-upstream-secret",
+            "out": "00e8c4bbbedf1af19156"
+        },
+        {
+            "id": "decode-lowercase-normalized",
+            "out": "00e8c4bbbedf1af19156"
+        },
+        {
+            "id": "decode-32char-rfc-secret",
+            "out": "3132333435363738393031323334353637383930"
+        },
+        {
+            "id": "decode-52char-non-ga",
+            "out": "3132333435363738393031323334353637383930313233343536373839303132"
+        },
+        {
+            "id": "decode-103char-non-ga",
+            "out": "31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334"
+        },
+        {
+            "id": "decode-invalid-at-symbol",
+            "out": {
+                "error": "invalid_characters"
+            }
+        },
+        {
+            "id": "decode-invalid-digit-zero",
+            "out": {
+                "error": "invalid_characters"
+            }
+        },
+        {
+            "id": "decode-invalid-digit-one",
+            "out": {
+                "error": "invalid_characters"
+            }
+        },
+        {
+            "id": "decode-invalid-padding-equals",
+            "out": {
+                "error": "invalid_characters"
+            }
+        },
+        {
+            "id": "decode-too-short-empty",
+            "out": {
+                "error": "secret_key_too_short"
+            }
+        },
+        {
+            "id": "decode-too-short-8chars",
+            "out": {
+                "error": "secret_key_too_short"
+            }
+        },
+        {
+            "id": "decode-too-short-7chars-non-ga",
+            "out": {
+                "error": "secret_key_too_short"
+            }
+        },
+        {
+            "id": "decode-incompatible-ga-15chars",
+            "out": {
+                "error": "incompatible_with_google_authenticator"
+            }
+        },
+        {
+            "id": "decode-incompatible-ga-20chars",
+            "out": {
+                "error": "incompatible_with_google_authenticator"
+            }
+        },
+        {
+            "id": "remove-invalid-chars-symbols",
+            "out": "ADUMJO5634NPDEKW"
+        },
+        {
+            "id": "remove-invalid-chars-spaces-and-digits",
+            "out": "ADUMJO5634NPDEKW"
+        }
+    ]
+}

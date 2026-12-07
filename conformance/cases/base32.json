@@ -1,0 +1,116 @@
+{
+  "cases": [
+    {
+      "id": "to-base32-empty",
+      "fn": "to_base32",
+      "input": ""
+    },
+    {
+      "id": "to-base32-pragmarx",
+      "fn": "to_base32",
+      "input": "PragmaRX"
+    },
+    {
+      "id": "to-base32-ant",
+      "fn": "to_base32",
+      "input": "ant"
+    },
+    {
+      "id": "to-base32-rfc-sha1-key",
+      "fn": "to_base32",
+      "input": "12345678901234567890"
+    },
+    {
+      "id": "to-base32-binary-high-bytes",
+      "fn": "to_base32",
+      "input_hex": "31323334fafbfcfdfeff"
+    },
+    {
+      "id": "decode-upstream-secret",
+      "fn": "base32_decode",
+      "secret": "ADUMJO5634NPDEKW"
+    },
+    {
+      "id": "decode-lowercase-normalized",
+      "fn": "base32_decode",
+      "secret": "adumjo5634npdekw"
+    },
+    {
+      "id": "decode-32char-rfc-secret",
+      "fn": "base32_decode",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    },
+    {
+      "id": "decode-52char-non-ga",
+      "fn": "base32_decode",
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA"
+    },
+    {
+      "id": "decode-103char-non-ga",
+      "fn": "base32_decode",
+      "enforce_ga": false,
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA"
+    },
+    {
+      "id": "decode-invalid-at-symbol",
+      "fn": "base32_decode",
+      "enforce_ga": false,
+      "secret": "DUMJO5634NPDEKX@"
+    },
+    {
+      "id": "decode-invalid-digit-zero",
+      "fn": "base32_decode",
+      "secret": "ADUMJO5634NPDEK0"
+    },
+    {
+      "id": "decode-invalid-digit-one",
+      "fn": "base32_decode",
+      "secret": "ADUMJO5634NPDEK1"
+    },
+    {
+      "id": "decode-invalid-padding-equals",
+      "fn": "base32_decode",
+      "enforce_ga": false,
+      "secret": "ADUMJO5634NPDEKW===="
+    },
+    {
+      "id": "decode-too-short-empty",
+      "fn": "base32_decode",
+      "secret": ""
+    },
+    {
+      "id": "decode-too-short-8chars",
+      "fn": "base32_decode",
+      "secret": "ADUMJO56"
+    },
+    {
+      "id": "decode-too-short-7chars-non-ga",
+      "fn": "base32_decode",
+      "enforce_ga": false,
+      "secret": "ADUMJO5"
+    },
+    {
+      "id": "decode-incompatible-ga-15chars",
+      "fn": "base32_decode",
+      "enforce_ga": true,
+      "secret": "ADUMJO5634NPDEK"
+    },
+    {
+      "id": "decode-incompatible-ga-20chars",
+      "fn": "base32_decode",
+      "enforce_ga": true,
+      "secret": "AAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "id": "remove-invalid-chars-symbols",
+      "fn": "remove_invalid_chars",
+      "input": "ADUMJO5634NPDEKW!1-@@@"
+    },
+    {
+      "id": "remove-invalid-chars-spaces-and-digits",
+      "fn": "remove_invalid_chars",
+      "input": "ADUM JO56 34NP DEKW 0189 abc="
+    }
+  ]
+}

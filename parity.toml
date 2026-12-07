@@ -15,7 +15,7 @@ image = "dunglas/frankenphp:1.13.1-php8.4-bookworm@sha256:433c1d21d37e256069cd65
 php = "8.4"
 
 [environment.packages]
-"pragmarx/google2fa-laravel" = "v3.0.1"
+"pragmarx/google2fa" = "v9.1.0"
 
 [regenerate]
 setup = "install-php-extensions @composer >/dev/null"
@@ -23,19 +23,176 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 0
+count = 92
 source = "self"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-07
 
-# One row per upstream ability, all `planned` at first. Mark at least one row core = true.
-# A covered ability names specific tests or cases, for example:
-# tests = ["tests/limit.rs::multibyte_ellipsis", "conformance/cases/str.json#limit-multibyte"]
-# See the php-parity skill.
 [[ability]]
-id = "example"
-upstream = "Replace with the first ability of pragmarx/google2fa-laravel"
-status = "planned"
+id = "totp.rfc6238"
+upstream = "Google2FA::oathTotp for RFC 6238 SHA-1, SHA-256, and SHA-512 test vectors across timestamps"
+status = "covered"
+tests = [
+  "conformance/cases/rfc6238.json#rfc6238-sha1-59",
+  "conformance/cases/rfc6238.json#rfc6238-sha1-1234567890",
+  "conformance/cases/rfc6238.json#rfc6238-sha1-20000000000",
+  "conformance/cases/rfc6238.json#rfc6238-sha256-59",
+  "conformance/cases/rfc6238.json#rfc6238-sha256-1234567890",
+  "conformance/cases/rfc6238.json#rfc6238-sha256-20000000000",
+  "conformance/cases/rfc6238.json#rfc6238-sha512-59",
+  "conformance/cases/rfc6238.json#rfc6238-sha512-1234567890",
+  "conformance/cases/rfc6238.json#rfc6238-sha512-20000000000",
+]
 core = true
+
+[[ability]]
+id = "hotp.rfc4226"
+upstream = "RFC 4226 HOTP generation, oathTruncate dynamic truncation, leading zero padding, custom digit lengths, and custom periods"
+status = "covered"
+tests = [
+  "conformance/cases/hotp.json#rfc4226-counter-0",
+  "conformance/cases/hotp.json#rfc4226-counter-9",
+  "conformance/cases/hotp.json#totp-leading-zero-6digit",
+  "conformance/cases/hotp.json#totp-7digit",
+  "conformance/cases/hotp.json#totp-8digit-sha1",
+  "conformance/cases/hotp.json#totp-custom-period-15s",
+  "conformance/cases/hotp.json#totp-custom-period-60s",
+  "conformance/cases/hotp.json#oath-truncate-rfc4226-example",
+]
+core = true
+
+[[ability]]
+id = "base32.codec_and_validation"
+upstream = "Base32::toBase32, base32Decode, removeInvalidChars, and validation exceptions (InvalidCharacters, SecretKeyTooShort, IncompatibleWithGoogleAuthenticator)"
+status = "covered"
+tests = [
+  "conformance/cases/base32.json#to-base32-pragmarx",
+  "conformance/cases/base32.json#to-base32-binary-high-bytes",
+  "conformance/cases/base32.json#decode-upstream-secret",
+  "conformance/cases/base32.json#decode-lowercase-normalized",
+  "conformance/cases/base32.json#decode-invalid-at-symbol",
+  "conformance/cases/base32.json#decode-invalid-padding-equals",
+  "conformance/cases/base32.json#decode-too-short-empty",
+  "conformance/cases/base32.json#decode-incompatible-ga-15chars",
+  "conformance/cases/base32.json#remove-invalid-chars-symbols",
+]
+core = true
+
+[[ability]]
+id = "secret.generation"
+upstream = "Google2FA::generateSecretKey and generateBase32RandomKey with CSPRNG, optional prefix, and Google Authenticator compatibility"
+status = "covered"
+tests = [
+  "crates/core/src/lib.rs::generated_non_power_of_two_keys_are_always_canonical",
+  "crates/core/src/lib.rs::rejects_oversized_window_and_secret",
+]
+core = true
+
+[[ability]]
+id = "verify.window_and_algorithms"
+upstream = "Google2FA::verifyKey, verify, setWindow/getWindow, and setAlgorithm/getAlgorithm across SHA-1, SHA-256, and SHA-512"
+status = "covered"
+tests = [
+  "conformance/cases/verify.json#verify-sha1-window2-minus2",
+  "conformance/cases/verify.json#verify-sha1-window2-plus2",
+  "conformance/cases/verify.json#verify-sha1-window2-outside-plus3",
+  "conformance/cases/verify.json#verify-sha1-window0-rejects-drift",
+  "conformance/cases/verify.json#verify-alias-swapped-args",
+  "conformance/cases/verify.json#verify-sha256-window2-exact",
+  "conformance/cases/verify.json#verify-sha512-window2-exact",
+  "conformance/cases/verify.json#set-algorithm-invalid-md5",
+]
+core = true
+
+[[ability]]
+id = "verify.replay_protection"
+upstream = "Google2FA::verifyKeyNewer rejecting codes at or older than the previously verified time-step counter"
+status = "covered"
+tests = [
+  "conformance/cases/verify.json#verify-newer-sha1-rejects-older",
+  "conformance/cases/verify.json#verify-newer-sha1-rejects-equal",
+  "conformance/cases/verify.json#verify-newer-sha1-accepts-newer",
+  "conformance/cases/verify.json#verify-newer-sha256-accepts-newer",
+  "conformance/cases/verify.json#verify-newer-sha512-accepts-newer",
+]
+core = true
+
+[[ability]]
+id = "qrcode.otpauth_url"
+upstream = "QRCode::getQRCodeUrl building RFC 3986 percent-encoded otpauth://totp URIs"
+status = "covered"
+tests = [
+  "conformance/cases/qrcode.json#qr-default-simple",
+  "conformance/cases/qrcode.json#qr-spaces-and-email-plus",
+  "conformance/cases/qrcode.json#qr-unicode-and-specials",
+  "conformance/cases/qrcode.json#qr-rfc3986-unreserved-chars",
+  "conformance/cases/qrcode.json#qr-sha256-8digits-60s",
+  "conformance/cases/qrcode.json#qr-sha512-7digits-15s",
+]
+core = true
+
+[[ability]]
+id = "laravel.config_and_provider"
+upstream = "ServiceProvider binding pragmarx.google2fa singleton and config/google2fa.php defaults and OTP_* environment variables"
+status = "covered"
+tests = [
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::provider_respects_config_and_shares_singleton_service",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::provider_seeds_default_config_from_env",
+]
+core = true
+
+[[ability]]
+id = "laravel.authenticator_and_session"
+upstream = "Support\\Authenticator session login/logout, lifetime expiration, keep_alive, forbid_old_passwords, LoginViaRemember, and HTTP challenge status/error mapping"
+status = "covered"
+tests = [
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::authenticator_login_logout_expiration_and_keep_alive",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::authenticator_forbid_old_passwords_blocks_replay",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::authenticator_stateless_and_remember_and_error_messages",
+]
+core = true
+
+[[ability]]
+id = "laravel.middleware"
+upstream = "Middleware (session-backed) and MiddlewareStateless (per-request) route protection for Laravel HTTP pipelines"
+status = "covered"
+tests = [
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_enforces_2fa_and_persists_session",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_bypasses_when_disabled_or_user_not_activated",
+]
+core = true
+
+[[ability]]
+id = "qrcode.inline_image_rendering"
+upstream = "Google2FA::getQRCodeInline and qrcode_image_backend (SVG, EPS, ImageMagick via BaconQrCode)"
+status = "diverged"
+reason = "QR image rendering is delegated to dedicated QR crates (such as laravel-rust-qrcode); laravel-rust-google2fa produces the otpauth:// provisioning URI via get_qr_code_url."
+core = false
+
+[[ability]]
+id = "security.strict_base32_bounds_and_uri_validation"
+upstream = "Unbounded secret length/window, permissive non-canonical Base32 trailing bits, unchecked otpauth:// URI inputs, and 32-bit pack('N*', 0, $counter) encoding"
+status = "diverged"
+reason = "Rust enforces MAX_SECRET_KEY_LENGTH (1024), MAX_WINDOW (60), strict RFC 4648 canonical Base32 decoding, full 64-bit counter encoding, and rejects ASCII control characters or invalid secrets in get_qr_code_url."
+tests = [
+  "crates/core/src/lib.rs::strict_base32_rejects_padding_invalid_lengths_and_non_canonical_bits",
+  "crates/core/src/lib.rs::rejects_oversized_window_and_secret",
+  "crates/core/src/lib.rs::qr_url_rejects_control_chars_and_invalid_secret",
+]
+core = false
+
+[[ability]]
+id = "verify.newer_return_type"
+upstream = "Google2FA::verifyKeyNewer returning bool|int (true when oldTimestamp is null, matched counter otherwise)"
+status = "diverged"
+reason = "Rust returns Result<Option<u64>, Google2FaError> and always yields Some(matched_counter) on match (including when old_timestamp is None) so callers can persist the initial verified step."
+core = false
+
+[[ability]]
+id = "laravel.blade_views_facade_and_events"
+upstream = "PHP Facade, dynamic Eloquent otp_secret_column lookup, Blade view rendering, and Laravel 5.3/5.4 event classes"
+status = "diverged"
+reason = "Adapted to Laravel for Rust 0.2 idioms: container-resolved Google2FaService, HasTwoFactorSecret trait on Authenticatable users, typed Google2FaConfig, and customizable on_challenge responder on Google2FaMiddleware."
+core = false

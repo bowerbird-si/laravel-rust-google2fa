@@ -1,0 +1,83 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.4.27",
+        "packages": {
+            "paragonie/constant_time_encoding": "v3.1.5",
+            "pragmarx/google2fa": "v9.1.0"
+        }
+    },
+    "group": "hotp",
+    "cases": [
+        {
+            "id": "rfc4226-counter-0",
+            "out": "755224"
+        },
+        {
+            "id": "rfc4226-counter-1",
+            "out": "287082"
+        },
+        {
+            "id": "rfc4226-counter-2",
+            "out": "359152"
+        },
+        {
+            "id": "rfc4226-counter-3",
+            "out": "969429"
+        },
+        {
+            "id": "rfc4226-counter-4",
+            "out": "338314"
+        },
+        {
+            "id": "rfc4226-counter-5",
+            "out": "254676"
+        },
+        {
+            "id": "rfc4226-counter-6",
+            "out": "287922"
+        },
+        {
+            "id": "rfc4226-counter-7",
+            "out": "162583"
+        },
+        {
+            "id": "rfc4226-counter-8",
+            "out": "399871"
+        },
+        {
+            "id": "rfc4226-counter-9",
+            "out": "520489"
+        },
+        {
+            "id": "totp-leading-zero-6digit",
+            "out": "093183"
+        },
+        {
+            "id": "totp-7digit",
+            "out": "8981084"
+        },
+        {
+            "id": "totp-8digit-sha1",
+            "out": "75512396"
+        },
+        {
+            "id": "totp-custom-period-15s",
+            "out": "245950"
+        },
+        {
+            "id": "totp-custom-period-60s",
+            "out": "872445"
+        },
+        {
+            "id": "totp-empty-secret-error",
+            "out": {
+                "error": "secret_key_too_short"
+            }
+        },
+        {
+            "id": "oath-truncate-rfc4226-example",
+            "out": "872921"
+        }
+    ]
+}

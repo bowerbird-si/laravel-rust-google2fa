@@ -1,0 +1,257 @@
+{
+  "cases": [
+    {
+      "id": "verify-sha1-window2-minus2",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "558854",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha1-window2-minus1",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "981084",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha1-window2-exact",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "512396",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha1-window2-plus1",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "410272",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha1-window2-plus2",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "239815",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha1-window2-outside-plus3",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "313366",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha1-window2-outside-minus3",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "093183",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha1-window0-rejects-drift",
+      "fn": "verify_key",
+      "window": 0,
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "558854",
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha1-window0-accepts-exact",
+      "fn": "verify_key",
+      "window": 0,
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "512396",
+      "counter": 26213400
+    },
+    {
+      "id": "verify-alias-swapped-args",
+      "fn": "verify",
+      "window": 2,
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "558854",
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha256-window2-exact",
+      "fn": "verify_key",
+      "algorithm": "sha256",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "758576",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha256-window2-plus2",
+      "fn": "verify_key",
+      "algorithm": "sha256",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "044590",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha256-window2-outside",
+      "fn": "verify_key",
+      "algorithm": "sha256",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "576276",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha512-window2-exact",
+      "fn": "verify_key",
+      "algorithm": "sha512",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "752139",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha512-window2-plus2",
+      "fn": "verify_key",
+      "algorithm": "sha512",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "424074",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-sha512-window2-outside",
+      "fn": "verify_key",
+      "algorithm": "sha512",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "237162",
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-newer-sha1-rejects-older",
+      "fn": "verify_key_newer",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "512396",
+      "old_timestamp": 26213401,
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-newer-sha1-rejects-equal",
+      "fn": "verify_key_newer",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "410272",
+      "old_timestamp": 26213401,
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-newer-sha1-accepts-newer",
+      "fn": "verify_key_newer",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "239815",
+      "old_timestamp": 26213401,
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-newer-sha1-rejects-outside-window",
+      "fn": "verify_key_newer",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "313366",
+      "old_timestamp": 26213401,
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-newer-sha256-accepts-newer",
+      "fn": "verify_key_newer",
+      "algorithm": "sha256",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "044590",
+      "old_timestamp": 26213401,
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-newer-sha256-rejects-equal",
+      "fn": "verify_key_newer",
+      "algorithm": "sha256",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "935741",
+      "old_timestamp": 26213401,
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-newer-sha512-accepts-newer",
+      "fn": "verify_key_newer",
+      "algorithm": "sha512",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "424074",
+      "old_timestamp": 26213401,
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-newer-sha512-rejects-equal",
+      "fn": "verify_key_newer",
+      "algorithm": "sha512",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "572238",
+      "old_timestamp": 26213401,
+      "call_window": 2,
+      "counter": 26213400
+    },
+    {
+      "id": "verify-7digit-code",
+      "fn": "verify_key",
+      "digits": 7,
+      "window": 2,
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "8981084",
+      "counter": 26213400
+    },
+    {
+      "id": "verify-rejects-non-digit-code",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "51239a",
+      "counter": 26213400
+    },
+    {
+      "id": "verify-rejects-wrong-length-code",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "5123960",
+      "counter": 26213400
+    },
+    {
+      "id": "verify-rejects-space-by-default",
+      "fn": "verify_key",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "512 396",
+      "counter": 26213400
+    },
+    {
+      "id": "verify-short-secret-error",
+      "fn": "verify_key",
+      "enforce_ga": false,
+      "secret": "ADUMJO5",
+      "code": "558854",
+      "counter": 26213400
+    },
+    {
+      "id": "set-algorithm-invalid-md5",
+      "fn": "set_algorithm",
+      "set_algorithm": "md5"
+    }
+  ]
+}

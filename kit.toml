@@ -10,8 +10,8 @@ name = "laravel-rust-google2fa"
 slug = "google2fa"
 language = "rust"
 kind = "port"
-description = "Rust port of pragmarx/google2fa-laravel: rust port of pragmarx/google2fa and pragmarx/google2fa-laravel: RFC 6238 TOTP two-factor authentication for Laravel for Rust."
-status = "pre-release"          # pre-release until the first release, then alpha | beta | stable
+description = "Rust port of pragmarx/google2fa-laravel: RFC 6238 TOTP and RFC 4226 HOTP two-factor authentication for Laravel for Rust."
+status = "alpha"                # pre-release until the first release, then alpha | beta | stable
 laravel = true
 maintenance = "active"          # active | maintenance | unmaintained
 security_sensitive = true
@@ -24,12 +24,12 @@ scorecard_badge = false         # true once an OpenSSF Scorecard report is publi
 # twin = "goblade"       # optional, for Rust and Go packages with different names
 
 # [[readme.related]]
-# package = "oxblade-icons"
-# why = "Icon components for oxblade templates"
+# package = "laravel-rust-qrcode"
+# why = "Render otpauth:// provisioning URIs as SVG or PNG QR codes"
 
 [ci]
 services = []                   # postgres, redis, mysql: started by `kit ci` in CI
-run_examples = []               # examples to run, not just build
+run_examples = ["quickstart"]   # examples to run, not just build
 
 [ci.env]
 # TEST_DATABASE_URL = "{postgres_url}"

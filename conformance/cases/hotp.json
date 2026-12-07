@@ -1,0 +1,110 @@
+{
+  "cases": [
+    {
+      "id": "rfc4226-counter-0",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 0
+    },
+    {
+      "id": "rfc4226-counter-1",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 1
+    },
+    {
+      "id": "rfc4226-counter-2",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 2
+    },
+    {
+      "id": "rfc4226-counter-3",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 3
+    },
+    {
+      "id": "rfc4226-counter-4",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 4
+    },
+    {
+      "id": "rfc4226-counter-5",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 5
+    },
+    {
+      "id": "rfc4226-counter-6",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 6
+    },
+    {
+      "id": "rfc4226-counter-7",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 7
+    },
+    {
+      "id": "rfc4226-counter-8",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 8
+    },
+    {
+      "id": "rfc4226-counter-9",
+      "fn": "oath_totp",
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "counter": 9
+    },
+    {
+      "id": "totp-leading-zero-6digit",
+      "fn": "oath_totp",
+      "secret": "ADUMJO5634NPDEKW",
+      "counter": 26213397
+    },
+    {
+      "id": "totp-7digit",
+      "fn": "oath_totp",
+      "digits": 7,
+      "secret": "ADUMJO5634NPDEKW",
+      "counter": 26213399
+    },
+    {
+      "id": "totp-8digit-sha1",
+      "fn": "oath_totp",
+      "digits": 8,
+      "secret": "ADUMJO5634NPDEKW",
+      "counter": 26213400
+    },
+    {
+      "id": "totp-custom-period-15s",
+      "fn": "oath_totp",
+      "period": 15,
+      "secret": "ADUMJO5634NPDEKW",
+      "unix_secs": 786402000
+    },
+    {
+      "id": "totp-custom-period-60s",
+      "fn": "oath_totp",
+      "period": 60,
+      "secret": "ADUMJO5634NPDEKW",
+      "unix_secs": 786402000
+    },
+    {
+      "id": "totp-empty-secret-error",
+      "fn": "oath_totp",
+      "secret": "",
+      "counter": 0
+    },
+    {
+      "id": "oath-truncate-rfc4226-example",
+      "fn": "oath_truncate",
+      "digits": 6,
+      "hash_hex": "1f8698690e02ca16618550ef7f19da8e945b555a"
+    }
+  ]
+}
