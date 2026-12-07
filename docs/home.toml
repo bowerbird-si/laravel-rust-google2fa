@@ -1,0 +1,115 @@
+# The package's home page on oss.bowerbird.si (the docs site reads it at a pinned commit). The docs overview is
+# docs/index.md. Keep the claims in step with the README; every example here is checked against it.
+
+tagline = "RFC 6238 TOTP and RFC 4226 HOTP two-factor authentication for Rust and Laravel for Rust."
+lead = "Rust port of pragmarx/google2fa v9.1.0 and pragmarx/google2fa-laravel v3.0.1 verified against 96 PHP fixtures. Constant-time verification across the full window, zeroizing secret buffers, replay-safe counter tracking, and user-and-secret-bound Laravel middleware."
+install = "cargo add laravel-rust-google2fa"
+
+[[feature]]
+title = "RFC 6238 TOTP and RFC 4226 HOTP"
+text = "Matches PHP OTP codes, Base32 handling, and `otpauth://` URIs across 96 PHP fixtures with `SHA1`, `SHA256`, and `SHA512`, full 64-bit counters, and configurable `1..=10` digits."
+
+[[feature]]
+title = "Constant-time and zeroizing"
+text = "Evaluates every window step with `subtle::ConstantTimeEq` and branchless Base32/truncation, generates secrets from the OS CSPRNG (`getrandom`), and wipes secret and OTP buffers with `zeroize`."
+
+[[feature]]
+title = "Replay-safe verification"
+text = "`verify_key_newer` and `verify_key_newer_at` reject time-steps at or below the last verified counter and return `Option<u64>` for atomic database persistence or `forbid_old_passwords`."
+
+[[feature]]
+title = "Canonical Base32 and safe URIs"
+text = "Rejects invalid padding, non-canonical trailing Base32 bits, control characters in `otpauth://` labels, secrets over 1,024 chars, and windows over 60 steps; pair with `laravel-rust-qrcode` for QR images."
+
+[[feature]]
+title = "Bound Laravel 2FA middleware"
+text = "Provides `Google2FaServiceProvider`, `Google2FaMiddleware`, and `Google2FaStatelessMiddleware` with SHA-256 `(user, secret)` session binding, body-only OTP reading, and custom `.on_challenge(...)` responders."
+
+[[feature]]
+title = "Framework-free core crate"
+text = "Use `laravel-rust-google2fa-core` directly with `#![forbid(unsafe_code)]`, zero framework dependencies, and explicit `*_at` timestamp methods for deterministic tests."
+
+[[example]]
+title = "Generate, provision, and block replays"
+text = "Create a 160-bit Base32 secret, build an `otpauth://` URI, verify a TOTP code, and confirm replaying the same time-step is rejected."
+lang = "rust"
+code = """
+use laravel_rust_google2fa::{DEFAULT_SECRET_KEY_LENGTH, Google2Fa, Google2FaError};
+
+let g2fa = Google2Fa::new();
+let secret = g2fa.generate_secret_key(DEFAULT_SECRET_KEY_LENGTH)?;
+let qr_url = g2fa.get_qr_code_url("Acme Corp", "account-1", &secret)?;
+assert!(qr_url.starts_with("otpauth://totp/Acme%20Corp:account-1?secret="));
+
+let unix_secs = 1_700_000_000;
+let code = g2fa.oath_totp_at(&secret, unix_secs)?;
+let matched_step = g2fa.verify_key_newer_at(&secret, &code, None, Some(0), unix_secs)?;
+assert!(matched_step.is_some());
+
+// Replaying the same code at the same time-step is rejected.
+let replay = g2fa.verify_key_newer_at(&secret, &code, matched_step, Some(0), unix_secs)?;
+assert_eq!(replay, None);
+"""
+
+[[example]]
+title = "Configure Laravel for Rust"
+text = "Register `Google2FaServiceProvider` to load `OTP_*` defaults and bind `Google2FaService` as a singleton."
+lang = "rust"
+code = """
+use laravel::Application;
+use laravel_rust_google2fa::{Google2FaConfig, Google2FaServiceProvider};
+
+let _builder = Application::configure()
+    .with_providers(|providers| {
+        providers.add(Google2FaServiceProvider);
+    })
+    .with_config(|config, _| {
+        config.set(
+            Google2FaConfig::new()
+                .with_lifetime(30)
+                .with_forbid_old_passwords(true),
+        );
+    });
+"""
+
+[[example]]
+title = "Protect routes with custom challenge"
+text = "Attach `Google2FaMiddleware` with `.on_challenge(...)` for stateful web sessions, or `Google2FaStatelessMiddleware` for per-request API endpoints."
+lang = "rust"
+code = """
+use laravel::http::Response;
+use laravel::routing::Router;
+use laravel_rust_google2fa::{Google2FaMiddleware, Google2FaStatelessMiddleware};
+
+fn register_routes(route: &mut Router) {
+    route
+        .get("/account", || async { "protected" })
+        .middleware(Google2FaMiddleware::<User>::new().on_challenge(|ctx| {
+            Response::new(ctx.message).with_status(ctx.status)
+        }));
+
+    route
+        .post("/api/transfer", || async { "transferred" })
+        .middleware(Google2FaStatelessMiddleware::<User>::new());
+}
+"""
+
+[[example]]
+title = "Deterministic session testing"
+text = "Exercise login, keep-alive expiration, and replay blocking directly with `Authenticator` and `MemorySessionStore`."
+lang = "rust"
+code = """
+use laravel_rust_google2fa::{
+    Authenticator, Google2FaConfig, Google2FaService, MemorySessionStore, OtpStatus,
+};
+
+let config = Google2FaConfig::new().with_lifetime(1).with_forbid_old_passwords(true);
+let service = Google2FaService::new(config);
+let mut session = MemorySessionStore::new();
+let mut auth = Authenticator::boot(&service, &mut session);
+
+let now = 1_700_000_000;
+let code = service.google2fa().oath_totp_at(&secret, now)?;
+assert_eq!(auth.check_otp("user-1", &secret, Some(&code), now)?, OtpStatus::Valid);
+assert!(auth.is_authenticated("user-1", Some(&secret), None, now + 30)?);
+"""

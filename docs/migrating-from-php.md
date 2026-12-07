@@ -1,6 +1,6 @@
 # Migrating from PHP
 
-This guide maps `pragmarx/google2fa` (`v9.1.0`) and `pragmarx/google2fa-laravel` (`v3.0.1`) calls, configuration keys, and middleware to their `laravel-rust-google2fa` equivalents.
+Map `pragmarx/google2fa` v9.1.0 and `pragmarx/google2fa-laravel` v3.0.1 calls, configuration keys, and middleware to `laravel-rust-google2fa`.
 
 ## Core API mapping (`pragmarx/google2fa`)
 
@@ -69,7 +69,7 @@ fn verify_example(app_name: &str, email: &str, code: &str) -> Result<(String, St
 
 ## Deliberate differences from PHP
 
-- **QR image rendering (`getQRCodeInline` / `qrcode_image_backend`):** `laravel-rust-google2fa` generates the `otpauth://` URI via `get_qr_code_url`. Render the SVG or PNG with a dedicated QR crate such as `laravel-rust-qrcode`.
+- **QR image rendering (`getQRCodeInline` / `qrcode_image_backend`):** `laravel-rust-google2fa` generates the `otpauth://` URI via `get_qr_code_url`. Render the SVG or PNG with a dedicated QR crate such as [`laravel-rust-qrcode`](https://oss.bowerbird.si/qrcode/).
 - **Return type of `verify_key_newer`:** Rust returns `Result<Option<u64>, Google2FaError>` (always yielding `Some(matched_counter)` on match, even on the first login when `old_timestamp` is `None`), instead of PHP's untyped `bool|int`.
 - **Full 64-bit HOTP counter:** Rust encodes `counter.to_be_bytes()` per RFC 4226/6238 rather than PHP's `pack('N*', 0, $counter)` (identical for all counters `<= u32::MAX`). Rust never checks time-steps below `0`; PHP does when `timestamp - window < 0`, which only happens in the first minutes of 1970.
 - **Strict Base32, prefix handling & safety bounds:** Rust rejects non-canonical trailing Base32 bits, invalid unpadded lengths (`len % 8` in `{1, 3, 6}`), secrets longer than `1024` characters (checked before encoding any prefix), verification windows above `60`, digit counts outside `1..=10`, and a period of `0`. Rust also encodes a single-byte `b"0"` prefix to `"GA"` in `generate_secret_key_with_prefix` (PHP's `$prefix ? ... : ''` treats `"0"` as empty). With Google Authenticator compatibility on (the default), secrets PHP accepts never hit the Base32 checks.
@@ -77,3 +77,9 @@ fn verify_example(app_name: &str, email: &str, code: &str) -> Result<(String, St
 - **Bound, fail-closed 2FA sessions:** cached 2FA approvals are bound to the authenticated user ID (`user_subject(&user)`, the JSON serialization of `user.auth_id()`) and a digest of the active TOTP secret (`google2fa.auth_binding`), so switching accounts, rotating or removing a secret, logging out to a guest session, or encountering a malformed stored secret clears stale approval and forces re-verification. Use `Authenticator::login_via_remember_user` (or pass `user_subject(&user)` to `Authenticator::login_via_remember`) so remember-me approvals match `Google2FaMiddleware`. With a non-zero `lifetime`, a session that has `auth_passed` but no `auth_time` counts as expired and is logged out (PHP's `Carbon::diffInMinutes(null)` treats it as fresh), and absolute minute differences expire sessions across clock rollbacks larger than `lifetime`.
 - **OTP input from the body only:** the middlewares read `one_time_password` from a JSON or form-urlencoded body, never from the query string (PHP's `$request->input()` also reads the query string). Send codes in the POST body.
 - **Laravel integration:** Uses typed `Google2FaConfig`, `HasTwoFactorSecret`, and a configurable `.on_challenge(...)` responder instead of PHP's dynamic model columns, Blade views, global `Facade`, and Laravel 5.3 compatibility events.
+
+## Next steps
+
+- Copy complete enrollment, atomic replay prevention, and middleware recipes from the [Cookbook](cookbook.md).
+- Review constant-time guarantees and application obligations in [Security](security.md).
+- Diagnose `Google2FaError` variants and middleware behavior in [Troubleshooting](troubleshooting.md).

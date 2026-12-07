@@ -1,6 +1,6 @@
 # Security
 
-Security properties enforced by `laravel-rust-google2fa`, trust boundaries around secrets and one-time passwords, and controls your application must still provide.
+Security properties enforced by `laravel-rust-google2fa`, trust boundaries around secrets and OTP codes, and controls your app must provide.
 
 ## What the package enforces
 
@@ -28,4 +28,9 @@ Security properties enforced by `laravel-rust-google2fa`, trust boundaries aroun
 
 ## Reporting vulnerabilities
 
-Report security issues privately by following [SECURITY.md](../SECURITY.md).
+Report security issues privately by following [SECURITY.md](../SECURITY.md), and see [design/threat-model.md](../design/threat-model.md) for the full threat model.
+
+## Next steps
+
+- Follow enrollment, atomic replay prevention, and middleware recipes in the [Cookbook](cookbook.md).
+- Diagnose error variants and middleware behavior in [Troubleshooting](troubleshooting.md).
