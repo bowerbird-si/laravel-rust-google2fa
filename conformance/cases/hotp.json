@@ -105,6 +105,18 @@
       "fn": "oath_truncate",
       "digits": 6,
       "hash_hex": "1f8698690e02ca16618550ef7f19da8e945b555a"
+    },
+    {
+      "id": "oath-truncate-leading-zero-suffix",
+      "fn": "oath_truncate",
+      "digits": 6,
+      "hash_hex": "000fc94700000000000000000000000000000000"
+    },
+    {
+      "id": "oath-truncate-short-value-unpadded",
+      "fn": "oath_truncate",
+      "digits": 6,
+      "hash_hex": "0000000700000000000000000000000000000000"
     }
   ]
 }

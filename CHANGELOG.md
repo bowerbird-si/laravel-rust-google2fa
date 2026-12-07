@@ -19,6 +19,13 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
   (`v3.0.1`), including `Google2FaConfig` (with `OTP_*` environment loading), `Google2FaService`,
   `Google2FaServiceProvider`, session-backed and stateless `Authenticator`, `OtpStatus`,
   `HasTwoFactorSecret`, `Google2FaMiddleware`, and `Google2FaStatelessMiddleware`.
-- PHP 8.4 conformance suite with 92 fixtures generated from `pragmarx/google2fa` `v9.1.0`.
+- PHP 8.4 conformance suite with 96 fixtures generated from `pragmarx/google2fa` `v9.1.0`.
+- Constant-time Base32 decoding and encoding, fixed-work expected-code rendering, zeroized HMAC
+  state, digests and expected codes, and a constant-time `PartialEq` for `Google2Fa`.
+- Fail-closed adapter behaviour: a 2FA session without `auth_time` expires when `lifetime` is set,
+  the middlewares read the code from the request body only, and `OTP_*` variables are parsed with
+  `Env::get` so invalid values are reported by `Env::validate`.
+- Threat model (`design/threat-model.md`) and `libFuzzer` targets for Base32 decoding, OTP
+  verification and `otpauth://` URI generation (`fuzz/`).
 - User documentation (`docs/`), design specification (`design/SPEC.md`), ADR 0001, and runnable
   `quickstart` example.

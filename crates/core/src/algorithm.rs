@@ -77,16 +77,14 @@ impl FromStr for Algorithm {
     type Err = Google2FaError;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        if value.eq_ignore_ascii_case("sha1") {
-            Ok(Self::Sha1)
-        } else if value.eq_ignore_ascii_case("sha256") {
-            Ok(Self::Sha256)
-        } else if value.eq_ignore_ascii_case("sha512") {
-            Ok(Self::Sha512)
-        } else {
-            Err(Google2FaError::InvalidAlgorithm {
+        // Case-sensitive, like PHP's `in_array($algorithm, [...])` in `setAlgorithm()`.
+        match value {
+            "sha1" => Ok(Self::Sha1),
+            "sha256" => Ok(Self::Sha256),
+            "sha512" => Ok(Self::Sha512),
+            _ => Err(Google2FaError::InvalidAlgorithm {
                 algorithm: value.to_owned(),
-            })
+            }),
         }
     }
 }

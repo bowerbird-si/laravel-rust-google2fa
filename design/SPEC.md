@@ -25,7 +25,7 @@ The core crate is framework-free pure Rust (`#![forbid(unsafe_code)]`) implement
 | `Algorithm::Sha256` | `Constants::SHA256` (`"sha256"`) | `SHA256` |
 | `Algorithm::Sha512` | `Constants::SHA512` (`"sha512"`) | `SHA512` |
 
-`Algorithm::from_str` / `TryFrom<&str>` accepts `"sha1"`, `"sha256"`, `"sha512"` (case-insensitive) and returns `Google2FaError::InvalidAlgorithm` for anything else.
+`Algorithm::from_str` / `TryFrom<&str>` accepts `"sha1"`, `"sha256"`, `"sha512"` (case-sensitive, like PHP's `setAlgorithm()`) and returns `Google2FaError::InvalidAlgorithm` for anything else.
 
 ### 2.2 Configuration & Defaults (`Google2Fa`)
 
@@ -66,10 +66,11 @@ The core crate is framework-free pure Rust (`#![forbid(unsafe_code)]`) implement
   1. If `secret.len() < 8`, returns `Google2FaError::SecretKeyTooShort` (matching PHP `oathTotp`).
   2. Decodes Base32 `secret` into a `Zeroizing<Vec<u8>>` buffer.
   3. Computes HMAC (`SHA1`, `SHA256`, or `SHA512`) over `counter.to_be_bytes()` (full 64-bit big-endian per RFC 4226/6238).
-  4. Applies RFC 4226 dynamic truncation (`oath_truncate`):
+  4. Applies RFC 4226 dynamic truncation:
      - `offset = (hash[hash.len() - 1] & 0x0F) as usize`
      - `binary = u32::from_be_bytes(hash[offset..offset + 4]) & 0x7FFF_FFFF`
-     - Formats `binary % 10^digits` (or `binary` when `digits == 10`) left-padded with `'0'` to `digits`.
+     - Writes the lowest `digits` decimal digits of `binary`, left-padded with `'0'`, with a loop of exactly `digits` divisions by the constant `10` (no magnitude-dependent formatting), into a zeroizing fixed buffer. The digest itself is held in a zeroizing fixed buffer.
+  - Public `oath_truncate(hash)` returns PHP's `oathTruncate` string exactly: `substr((string) $binary, -$digits)`, so it is not left-padded but keeps zeros that lead the kept suffix (`1_034_567` with 6 digits is `"034567"`).
 - `oath_totp(secret, counter)`: alias for `oath_hotp(secret, counter)` matching PHP's `oathTotp($secret, $counter)` where `$counter` is the time-step counter.
 - `oath_totp_at(secret, unix_secs)`: computes TOTP at a raw Unix timestamp (`oath_totp(secret, get_timestamp(unix_secs))`).
 - `get_current_otp(secret)`: computes TOTP using current UTC system time.

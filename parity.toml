@@ -23,7 +23,7 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 92
+count = 96
 source = "self"
 
 [parity]
@@ -60,6 +60,8 @@ tests = [
   "conformance/cases/hotp.json#totp-custom-period-15s",
   "conformance/cases/hotp.json#totp-custom-period-60s",
   "conformance/cases/hotp.json#oath-truncate-rfc4226-example",
+  "conformance/cases/hotp.json#oath-truncate-leading-zero-suffix",
+  "conformance/cases/hotp.json#oath-truncate-short-value-unpadded",
 ]
 core = true
 
@@ -103,6 +105,7 @@ tests = [
   "conformance/cases/verify.json#verify-sha256-window2-exact",
   "conformance/cases/verify.json#verify-sha512-window2-exact",
   "conformance/cases/verify.json#set-algorithm-invalid-md5",
+  "conformance/cases/verify.json#set-algorithm-uppercase-rejected",
 ]
 core = true
 
@@ -116,6 +119,8 @@ tests = [
   "conformance/cases/verify.json#verify-newer-sha1-accepts-newer",
   "conformance/cases/verify.json#verify-newer-sha256-accepts-newer",
   "conformance/cases/verify.json#verify-newer-sha512-accepts-newer",
+  "conformance/cases/verify.json#verify-newer-old-timestamp-zero-accepts",
+  "crates/core/src/totp.rs::returns_earliest_matching_step_like_php",
 ]
 core = true
 
@@ -140,6 +145,7 @@ status = "covered"
 tests = [
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::provider_respects_config_and_shares_singleton_service",
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::provider_seeds_default_config_from_env",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::from_env_accepts_framework_booleans_and_reports_invalid_values",
 ]
 core = true
 
@@ -161,6 +167,7 @@ status = "covered"
 tests = [
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_enforces_2fa_and_persists_session",
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_bypasses_when_disabled_or_user_not_activated",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_fails_closed_on_invalid_stored_secret",
 ]
 core = true
 
@@ -173,13 +180,15 @@ core = false
 
 [[ability]]
 id = "security.strict_base32_bounds_and_uri_validation"
-upstream = "Unbounded secret length/window, permissive non-canonical Base32 trailing bits, unchecked otpauth:// URI inputs, and 32-bit pack('N*', 0, $counter) encoding"
+upstream = "Unbounded secret length, window, digits and period, permissive non-canonical Base32 trailing bits, unchecked otpauth:// URI inputs, negative time-steps, and 32-bit pack('N*', 0, $counter) encoding"
 status = "diverged"
-reason = "Rust enforces MAX_SECRET_KEY_LENGTH (1024), MAX_WINDOW (60), strict RFC 4648 canonical Base32 decoding, full 64-bit counter encoding, and rejects ASCII control characters or invalid secrets in get_qr_code_url."
+reason = "Rust enforces MAX_SECRET_KEY_LENGTH (1024), MAX_WINDOW (60), 1..=10 digits and a period of at least 1 second, strict RFC 4648 canonical Base32 decoding, full 64-bit counter encoding, and no time-steps below 0; get_qr_code_url rejects ASCII control characters or invalid secrets and writes the secret in uppercase."
 tests = [
   "crates/core/src/lib.rs::strict_base32_rejects_padding_invalid_lengths_and_non_canonical_bits",
   "crates/core/src/lib.rs::rejects_oversized_window_and_secret",
   "crates/core/src/lib.rs::qr_url_rejects_control_chars_and_invalid_secret",
+  "crates/core/src/totp.rs::rejects_invalid_digit_counts_and_short_digests",
+  "crates/core/src/totp.rs::verification_edges_never_overflow",
 ]
 core = false
 
@@ -195,4 +204,15 @@ id = "laravel.blade_views_facade_and_events"
 upstream = "PHP Facade, dynamic Eloquent otp_secret_column lookup, Blade view rendering, and Laravel 5.3/5.4 event classes"
 status = "diverged"
 reason = "Adapted to Laravel for Rust 0.2 idioms: container-resolved Google2FaService, HasTwoFactorSecret trait on Authenticatable users, typed Google2FaConfig, and customizable on_challenge responder on Google2FaMiddleware."
+core = false
+
+[[ability]]
+id = "laravel.fail_closed_session_and_body_input"
+upstream = "Google2FA::passwordExpired treating a missing auth_time as fresh, and Input reading one_time_password from the query string as well as the body"
+status = "diverged"
+reason = "With a non-zero lifetime, a 2FA session without auth_time counts as expired (fail closed), and the middlewares read the code from the JSON or form body only so codes stay out of access logs."
+tests = [
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::authenticator_expires_session_without_auth_time_when_lifetime_is_set",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_ignores_otp_in_query_string",
+]
 core = false

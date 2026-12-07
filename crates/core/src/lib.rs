@@ -24,6 +24,7 @@ mod totp;
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 pub use crate::algorithm::Algorithm;
@@ -38,8 +39,8 @@ pub use crate::totp::{
 
 /// RFC 6238 TOTP and RFC 4226 HOTP client mirroring `PragmaRX\Google2FA\Google2FA`.
 ///
-/// Stored default secrets are held in [`Zeroizing`] memory and redacted as `[REDACTED]` in
-/// [`fmt::Debug`] output.
+/// Stored default secrets are held in [`Zeroizing`] memory, redacted as `[REDACTED]` in
+/// [`fmt::Debug`] output, and compared in constant time by [`PartialEq`].
 ///
 /// ```
 /// use laravel_rust_google2fa_core::{Algorithm, Google2Fa};
@@ -51,7 +52,7 @@ pub use crate::totp::{
 /// assert_eq!(g2fa.window(), 2);
 /// # Ok::<(), laravel_rust_google2fa_core::Google2FaError>(())
 /// ```
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Google2Fa {
     algorithm: Algorithm,
     one_time_password_length: u32,
@@ -93,6 +94,26 @@ impl fmt::Debug for Google2Fa {
     }
 }
 
+impl PartialEq for Google2Fa {
+    fn eq(&self, other: &Self) -> bool {
+        let secrets_equal = match (&self.secret, &other.secret) {
+            (None, None) => true,
+            (Some(a), Some(b)) => bool::from(a.as_bytes().ct_eq(b.as_bytes())),
+            _ => false,
+        };
+        self.algorithm == other.algorithm
+            && self.one_time_password_length == other.one_time_password_length
+            && self.key_regeneration == other.key_regeneration
+            && self.window == other.window
+            && self.enforce_google_authenticator_compatibility
+                == other.enforce_google_authenticator_compatibility
+            && self.strip_code_whitespace == other.strip_code_whitespace
+            && secrets_equal
+    }
+}
+
+impl Eq for Google2Fa {}
+
 impl Google2Fa {
     /// Creates a client with `pragmarx/google2fa` defaults: SHA-1, 6 digits, 30-second period,
     /// verification window `1`, and Google Authenticator power-of-two compatibility enabled.
@@ -132,7 +153,8 @@ impl Google2Fa {
 
     /// Parses and sets the HMAC digest algorithm from a string (`"sha1"`, `"sha256"`, `"sha512"`).
     ///
-    /// Mirrors PHP's `setAlgorithm(string $algorithm)`.
+    /// Mirrors PHP's `setAlgorithm(string $algorithm)`, including its case-sensitive check
+    /// (`"SHA1"` is rejected).
     ///
     /// # Errors
     ///
@@ -537,8 +559,18 @@ impl Google2Fa {
         self.oath_totp(secret, counter)
     }
 
-    /// Applies RFC 4226 dynamic truncation to a raw HMAC digest, returning the unpadded decimal
-    /// representation matching PHP's `oathTruncate($hash)`.
+    /// Applies RFC 4226 dynamic truncation to a raw HMAC digest and returns the last
+    /// [`Self::one_time_password_length`] decimal digits, matching PHP's `oathTruncate($hash)`
+    /// (`substr((string) $value, -$digits)`: not left-padded, but zeros that lead the kept suffix
+    /// stay).
+    ///
+    /// ```
+    /// use laravel_rust_google2fa_core::{Google2Fa, Google2FaError};
+    ///
+    /// let hash = [0x00, 0x0F, 0xC9, 0x47, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00];
+    /// assert_eq!(Google2Fa::new().oath_truncate(&hash)?, "034567");
+    /// # Ok::<(), Google2FaError>(())
+    /// ```
     ///
     /// # Errors
     ///
@@ -698,15 +730,15 @@ impl Google2Fa {
 
         let raw_secret = self.decode_totp_secret(secret)?;
         let normalized_code = if self.strip_code_whitespace {
-            Some(
+            Some(Zeroizing::new(
                 code.chars()
                     .filter(|c| !c.is_ascii_whitespace())
                     .collect::<String>(),
-            )
+            ))
         } else {
             None
         };
-        let candidate = normalized_code.as_deref().unwrap_or(code);
+        let candidate = normalized_code.as_ref().map_or(code, |c| c.as_str());
 
         totp::find_valid_otp_constant_time(
             self.algorithm,
@@ -827,6 +859,33 @@ mod tests {
             assert_eq!(sha512.oath_totp_at(RFC_SHA512_SECRET, ts)?, e512);
         }
         Ok(())
+    }
+
+    #[test]
+    fn equality_compares_secrets() {
+        let a = Google2Fa::new().with_secret(TEST_SECRET);
+        assert_eq!(a, Google2Fa::new().with_secret(TEST_SECRET));
+        assert_ne!(a, Google2Fa::new().with_secret("ADUMJO5634NPDEKX"));
+        assert_ne!(a, Google2Fa::new());
+        assert_ne!(
+            a,
+            Google2Fa::new()
+                .with_secret(TEST_SECRET)
+                .with_algorithm(Algorithm::Sha256)
+        );
+    }
+
+    #[test]
+    fn algorithm_names_are_case_sensitive_like_php() {
+        let mut g2fa = Google2Fa::new();
+        assert!(g2fa.set_algorithm_str("sha512").is_ok());
+        assert_eq!(g2fa.algorithm(), Algorithm::Sha512);
+        assert_eq!(
+            g2fa.set_algorithm_str("SHA1").map(|engine| engine.algorithm()),
+            Err(Google2FaError::InvalidAlgorithm {
+                algorithm: "SHA1".to_owned()
+            })
+        );
     }
 
     #[test]

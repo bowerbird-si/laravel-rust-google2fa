@@ -252,6 +252,19 @@
       "id": "set-algorithm-invalid-md5",
       "fn": "set_algorithm",
       "set_algorithm": "md5"
+    },
+    {
+      "id": "set-algorithm-uppercase-rejected",
+      "fn": "set_algorithm",
+      "set_algorithm": "SHA1"
+    },
+    {
+      "id": "verify-newer-old-timestamp-zero-accepts",
+      "fn": "verify_key_newer",
+      "secret": "ADUMJO5634NPDEKW",
+      "code": "512396",
+      "old_timestamp": 0,
+      "counter": 26213400
     }
   ]
 }

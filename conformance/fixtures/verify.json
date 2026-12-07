@@ -132,6 +132,16 @@
             "out": {
                 "error": "invalid_algorithm"
             }
+        },
+        {
+            "id": "set-algorithm-uppercase-rejected",
+            "out": {
+                "error": "invalid_algorithm"
+            }
+        },
+        {
+            "id": "verify-newer-old-timestamp-zero-accepts",
+            "out": 26213400
         }
     ]
 }

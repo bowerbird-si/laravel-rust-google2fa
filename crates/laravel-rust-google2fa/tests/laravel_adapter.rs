@@ -381,3 +381,86 @@ async fn middleware_bypasses_when_disabled_or_user_not_activated() {
     home.assert_ok();
     home.assert_see("we are home");
 }
+
+#[test]
+fn from_env_accepts_framework_booleans_and_reports_invalid_values() {
+    let mut env = Env::from_process();
+    env.set(vec![
+        ("OTP_ENABLED".to_owned(), "(false)".to_owned()),
+        ("OTP_KEEP_ALIVE".to_owned(), "off".to_owned()),
+        ("OTP_THROW_EXCEPTION".to_owned(), "no".to_owned()),
+    ]);
+    let cfg = Google2FaConfig::from_env(&env);
+    assert!(!cfg.enabled());
+    assert!(!cfg.keep_alive());
+    assert!(!cfg.throw_exceptions());
+    assert!(env.validate().is_ok());
+
+    // Unparseable values keep the fail-closed defaults and are reported by `Env::validate`.
+    let mut env = Env::from_process();
+    env.set(vec![
+        ("OTP_ENABLED".to_owned(), "disabled".to_owned()),
+        ("OTP_LIFETIME".to_owned(), "15m".to_owned()),
+    ]);
+    let cfg = Google2FaConfig::from_env(&env);
+    assert!(cfg.enabled());
+    assert_eq!(cfg.lifetime(), 0);
+    assert!(env.validate().is_err());
+}
+
+#[test]
+fn authenticator_expires_session_without_auth_time_when_lifetime_is_set() {
+    let service = Google2FaService::new(Google2FaConfig::new().with_lifetime(5));
+    let mut session = MemorySessionStore::new();
+    session.put_bool(&format!("google2fa.{SESSION_AUTH_PASSED}"), true);
+
+    {
+        let mut auth = Authenticator::boot(&service, &mut session);
+        // `auth_passed` without `auth_time` cannot prove freshness: fail closed and log out.
+        assert!(!auth.two_factor_auth_still_valid(NOW));
+        assert!(!auth.can_pass_without_checking_otp(Some(SECRET), NOW));
+    }
+    assert_eq!(
+        session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
+        None
+    );
+
+    // A clock that moved backwards never counts as expired and never underflows.
+    let mut auth = Authenticator::boot(&service, &mut session);
+    auth.login(NOW);
+    assert!(auth.two_factor_auth_still_valid(NOW - 3_600));
+}
+
+#[tokio::test]
+async fn middleware_fails_closed_on_invalid_stored_secret() {
+    let user = TestUser {
+        id: 4,
+        secret: Some("not-a-base32-secret!".to_owned()),
+    };
+    let app = build_http_app(user.clone(), Google2FaConfig::new());
+    let response = app
+        .post("/verify")
+        .acting_as(&user)
+        .json(serde_json::json!({ "one_time_password": "123456" }))
+        .await;
+    assert_ne!(response.status(), StatusCode::OK);
+    assert!(!response.text().contains("google2fa passed"));
+    assert!(!response.text().contains("not-a-base32-secret!"));
+}
+
+#[tokio::test]
+async fn middleware_ignores_otp_in_query_string() -> Result<(), Google2FaError> {
+    let user = TestUser {
+        id: 5,
+        secret: Some(SECRET.to_owned()),
+    };
+    let app = build_http_app(user.clone(), Google2FaConfig::new());
+    let service = app.resolve::<Google2FaService>().await;
+    let live_otp = service.get_current_otp(SECRET)?;
+    let response = app
+        .post(format!("/stateless?one_time_password={live_otp}"))
+        .acting_as(&user)
+        .await;
+    response.assert_status(StatusCode::BAD_REQUEST);
+    Ok(())
+}

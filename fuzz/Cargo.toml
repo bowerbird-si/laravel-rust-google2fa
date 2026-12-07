@@ -1,0 +1,36 @@
+[package]
+name = "laravel-rust-google2fa-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+laravel-rust-google2fa-core = { path = "../crates/core" }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "base32_decode"
+path = "fuzz_targets/base32_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verify_otp"
+path = "fuzz_targets/verify_otp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qr_code_url"
+path = "fuzz_targets/qr_code_url.rs"
+test = false
+doc = false
+bench = false

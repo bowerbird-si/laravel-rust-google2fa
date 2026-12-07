@@ -78,6 +78,14 @@
         {
             "id": "oath-truncate-rfc4226-example",
             "out": "872921"
+        },
+        {
+            "id": "oath-truncate-leading-zero-suffix",
+            "out": "034567"
+        },
+        {
+            "id": "oath-truncate-short-value-unpadded",
+            "out": "7"
         }
     ]
 }

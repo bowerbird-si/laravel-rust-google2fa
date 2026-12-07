@@ -146,19 +146,38 @@ impl Google2FaConfig {
     /// `OTP_THROW_EXCEPTION`) on top of the package defaults.
     ///
     /// Mirrors the `env(...)` calls in `pragmarx/google2fa-laravel`'s `config/google2fa.php`.
+    /// Values are parsed by [`Env::get`], so booleans accept `true`/`false`, `1`/`0`, `on`/`off`,
+    /// `yes`/`no`, and `(true)`/`(false)` in any letter case. A value that doesn't parse keeps the
+    /// default (which for `OTP_ENABLED` is `true`, so a typo never switches 2FA off) and is recorded
+    /// for [`Env::validate`], which reports it when the application boots.
+    ///
+    /// ```
+    /// use laravel::config::Env;
+    /// use laravel_rust_google2fa::Google2FaConfig;
+    ///
+    /// let mut env = Env::from_process();
+    /// env.set(vec![
+    ///     ("OTP_ENABLED".to_owned(), "maybe".to_owned()),
+    ///     ("OTP_KEEP_ALIVE".to_owned(), "off".to_owned()),
+    /// ]);
+    /// let config = Google2FaConfig::from_env(&env);
+    /// assert!(config.enabled());
+    /// assert!(!config.keep_alive());
+    /// assert!(env.validate().is_err());
+    /// ```
     #[must_use]
     pub fn from_env(env: &Env) -> Self {
         let mut config = Self::default();
-        if let Some(enabled) = parse_env_bool(env.get::<String>("OTP_ENABLED").as_deref()) {
+        if let Some(enabled) = env.get::<bool>("OTP_ENABLED") {
             config.enabled = enabled;
         }
         if let Some(lifetime) = env.get::<u64>("OTP_LIFETIME") {
             config.lifetime = lifetime;
         }
-        if let Some(keep_alive) = parse_env_bool(env.get::<String>("OTP_KEEP_ALIVE").as_deref()) {
+        if let Some(keep_alive) = env.get::<bool>("OTP_KEEP_ALIVE") {
             config.keep_alive = keep_alive;
         }
-        if let Some(throw_exceptions) = parse_env_bool(env.get::<String>("OTP_THROW_EXCEPTION").as_deref()) {
+        if let Some(throw_exceptions) = env.get::<bool>("OTP_THROW_EXCEPTION") {
             config.throw_exceptions = throw_exceptions;
         }
         config
@@ -379,16 +398,5 @@ impl Google2FaConfig {
         let _ = engine.set_one_time_password_length(self.one_time_password_length);
         let _ = engine.set_key_regeneration(self.key_regeneration);
         engine
-    }
-}
-
-fn parse_env_bool(value: Option<&str>) -> Option<bool> {
-    let raw = value?.trim();
-    if raw.eq_ignore_ascii_case("true") || raw == "1" || raw.eq_ignore_ascii_case("yes") {
-        Some(true)
-    } else if raw.eq_ignore_ascii_case("false") || raw == "0" || raw.eq_ignore_ascii_case("no") {
-        Some(false)
-    } else {
-        None
     }
 }
