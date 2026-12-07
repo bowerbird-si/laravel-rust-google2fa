@@ -29,18 +29,19 @@ fn main() -> Result<(), Google2FaError> {
     // 1. Generate a 32-character (160-bit) Base32 secret key.
     let secret = g2fa.generate_secret_key(DEFAULT_SECRET_KEY_LENGTH)?;
 
-    // 2. Build the otpauth:// provisioning URI for authenticator apps.
+    // 2. Build the otpauth:// provisioning URI for authenticator apps (never log the URI or secret).
     let qr_url = g2fa.get_qr_code_url("Acme Corp", "account-1", &secret)?;
-    println!("Provisioning URI: {qr_url}");
+    assert!(qr_url.starts_with("otpauth://totp/Acme%20Corp:account-1?secret="));
+    println!("Provisioning URI built ({} bytes).", qr_url.len());
 
     // 3. Verify a TOTP code with replay protection.
     let unix_secs = 1_700_000_000;
     let code = g2fa.oath_totp_at(&secret, unix_secs)?;
-    let matched_step = g2fa.verify_key_newer_at(&secret, &code, None, None, unix_secs)?;
+    let matched_step = g2fa.verify_key_newer_at(&secret, &code, None, Some(0), unix_secs)?;
     println!("Verified at time-step: {matched_step:?}");
 
     // Replaying the same code at the same time-step is rejected.
-    let replay = g2fa.verify_key_newer_at(&secret, &code, matched_step, None, unix_secs)?;
+    let replay = g2fa.verify_key_newer_at(&secret, &code, matched_step, Some(0), unix_secs)?;
     assert_eq!(replay, None);
     println!("Replay rejected cleanly.");
 
@@ -68,9 +69,9 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 ## Differences from PHP
 
 - **QR image rendering (`getQRCodeInline` / `qrcode_image_backend`):** `laravel-rust-google2fa` builds the `otpauth://` provisioning URI via `get_qr_code_url`; SVG/PNG rendering is delegated to dedicated QR crates such as `laravel-rust-qrcode`.
-- **Strict Base32, bounds, 64-bit counters, and URI validation:** Rust caps secrets at `1024` characters and verification windows at `60`, accepts only `1..=10` digits and a period of at least 1 second, rejects non-canonical trailing Base32 bits and invalid unpadded lengths (`len % 8` in `{1, 3, 6}`), encodes full 64-bit big-endian HOTP counters per RFC 4226/6238 (PHP packs 32 bits; the two agree up to `u32::MAX`), and never checks time-steps below `0` (PHP does when `timestamp - window < 0`, which only happens in the first minutes of 1970). `get_qr_code_url` rejects ASCII control characters in `company` and `holder`, rejects invalid secrets, and writes the secret in uppercase (PHP inserts it as given).
+- **Strict Base32, prefix handling, bounds, 64-bit counters, and URI validation:** Rust caps secrets at `1024` characters (checked before encoding prefixes) and verification windows at `60`, accepts only `1..=10` digits and a period of at least 1 second, rejects non-canonical trailing Base32 bits and invalid unpadded lengths (`len % 8` in `{1, 3, 6}`), encodes a single-byte `b"0"` prefix to `"GA"` (PHP treats `"0"` as empty), encodes full 64-bit big-endian HOTP counters per RFC 4226/6238 (PHP packs 32 bits; the two agree up to `u32::MAX`), and never checks time-steps below `0` (PHP does when `timestamp - window < 0`, which only happens in the first minutes of 1970). `get_qr_code_url` rejects ASCII control characters in `company` and `holder`, rejects invalid secrets, and writes the secret in uppercase (PHP inserts it as given).
 - **`verify_key_newer` return type:** Returns `Result<Option<u64>, Google2FaError>` (always returning `Some(matched_counter)` on match, even when `old_timestamp` is `None`) instead of PHP's untyped `bool|int`.
-- **Fail-closed 2FA sessions and body-only OTP input:** with a non-zero `lifetime`, a session that has `auth_passed` but no `auth_time` counts as expired (PHP treats it as fresh). The middleware reads `one_time_password` from the JSON or form body only, never from the query string, so codes stay out of access logs.
+- **Bound, fail-closed 2FA sessions and body-only OTP input:** cached 2FA approvals are bound to the authenticated user ID and a digest of the active TOTP secret (`google2fa.auth_binding`), so switching accounts, rotating a secret, or encountering a malformed stored secret clears stale approval. With a non-zero `lifetime`, a session that has `auth_passed` but no `auth_time` counts as expired (PHP treats it as fresh), and absolute minute differences expire sessions on clock rollbacks larger than `lifetime`. The middleware reads `one_time_password` from the JSON or form body only, never from the query string, so codes stay out of access logs.
 - **Laravel integration (`Facade`, Blade views, dynamic column lookup, Laravel 5.3 events):** Adapted to Laravel for Rust `0.2` idioms using `Google2FaServiceProvider`, container-resolved `Google2FaService`, `HasTwoFactorSecret`, typed `Google2FaConfig`, and a configurable `.on_challenge(...)` responder on `Google2FaMiddleware` and `Google2FaStatelessMiddleware`.
 
 ## Installation and configuration
@@ -87,7 +88,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-google2fa/blob/main
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-30 tests · 96 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+34 tests · 96 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

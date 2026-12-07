@@ -35,14 +35,15 @@ fn main() -> Result<(), Google2FaError> {
 
     let secret = g2fa.generate_secret_key(DEFAULT_SECRET_KEY_LENGTH)?;
     let qr_url = g2fa.get_qr_code_url("Acme Corp", "account-1", &secret)?;
-    println!("Provisioning URI: {qr_url}");
+    assert!(qr_url.starts_with("otpauth://totp/Acme%20Corp:account-1?secret="));
+    println!("Provisioning URI built ({} bytes).", qr_url.len());
 
     let unix_secs = 1_700_000_000;
     let code = g2fa.oath_totp_at(&secret, unix_secs)?;
-    let matched_step = g2fa.verify_key_newer_at(&secret, &code, None, None, unix_secs)?;
+    let matched_step = g2fa.verify_key_newer_at(&secret, &code, None, Some(0), unix_secs)?;
     println!("Verified at time-step: {matched_step:?}");
 
-    let replay = g2fa.verify_key_newer_at(&secret, &code, matched_step, None, unix_secs)?;
+    let replay = g2fa.verify_key_newer_at(&secret, &code, matched_step, Some(0), unix_secs)?;
     assert_eq!(replay, None);
     Ok(())
 }

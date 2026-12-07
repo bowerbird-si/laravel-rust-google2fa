@@ -1,7 +1,9 @@
 //! Integration tests for `Google2FaServiceProvider`, `Authenticator`, and HTTP middleware on
 //! `laravel-rust` 0.2.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use laravel::Application;
 use laravel::auth::{Authenticatable, UserProvider};
@@ -15,12 +17,31 @@ use laravel::testing::MakesHttpRequests;
 use laravel_rust_google2fa::{
     Algorithm, Authenticator, AuthenticatorError, ErrorMessages, Google2FaConfig, Google2FaError,
     Google2FaMiddleware, Google2FaService, Google2FaServiceProvider, Google2FaStatelessMiddleware,
-    HasTwoFactorSecret, MemorySessionStore, NoopSessionStore, OtpStatus, SESSION_AUTH_PASSED,
-    SESSION_AUTH_TIME, SESSION_OTP_TIMESTAMP, TwoFactorSession,
+    HasTwoFactorSecret, MemorySessionStore, NoopSessionStore, OtpStatus, SESSION_AUTH_BINDING,
+    SESSION_AUTH_PASSED, SESSION_AUTH_TIME, SESSION_OTP_TIMESTAMP, TwoFactorSession,
 };
 
 const SECRET: &str = "ADUMJO5634NPDEKW";
+const SECOND_SECRET: &str = "GEZDGNBVGY3TQOJQ";
 const NOW: u64 = 786_402_000; // counter = 26_213_400
+
+/// Picks a 6-digit candidate guaranteed not to match `secret` anywhere near the current clock.
+fn guaranteed_wrong_otp(service: &Google2FaService, secret: &str) -> Result<&'static str, Google2FaError> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    for candidate in [
+        "000000", "111111", "222222", "333333", "444444", "555555", "666666", "777777",
+    ] {
+        if !service
+            .google2fa()
+            .verify_key_with_window(secret, candidate, 3, now)?
+        {
+            return Ok(candidate);
+        }
+    }
+    unreachable!("eight distinct 6-digit codes cannot all collide with a 7-step window")
+}
 
 #[derive(Clone, Debug)]
 struct TestUser {
@@ -320,17 +341,18 @@ async fn middleware_enforces_2fa_and_persists_session() -> Result<(), Google2FaE
     empty.assert_status(StatusCode::BAD_REQUEST);
     empty.assert_see("One Time Password cannot be empty.");
 
-    // Wrong OTP gets 422 with wrong_otp message.
+    // Wrong OTP gets 422 with wrong_otp message (chosen to never collide with the live window).
+    let service = app.resolve::<Google2FaService>().await;
+    let wrong_otp = guaranteed_wrong_otp(&service, SECRET)?;
     let wrong = app
         .post("/verify")
         .with_cookies_from(&login)
-        .json(serde_json::json!({ "one_time_password": "000000" }))
+        .json(serde_json::json!({ "one_time_password": wrong_otp }))
         .await;
     wrong.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
     wrong.assert_see("The 'One Time Password' typed was wrong.");
 
     // Valid live OTP passes and unlocks subsequent GET /home via session cookie.
-    let service = app.resolve::<Google2FaService>().await;
     let live_otp = service.get_current_otp(SECRET)?;
     let passed = app
         .post("/verify")
@@ -425,10 +447,286 @@ fn authenticator_expires_session_without_auth_time_when_lifetime_is_set() {
         None
     );
 
-    // A clock that moved backwards never counts as expired and never underflows.
+    // A clock rollback larger than `lifetime` expires the session and logs it out (matching PHP's
+    // absolute minute difference so a rollback cannot extend a finite lifetime).
     let mut auth = Authenticator::boot(&service, &mut session);
     auth.login(NOW);
-    assert!(auth.two_factor_auth_still_valid(NOW - 3_600));
+    assert!(auth.two_factor_auth_still_valid(NOW - 60));
+    assert!(!auth.two_factor_auth_still_valid(NOW - 3_600));
+    assert_eq!(
+        session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
+        None
+    );
+}
+
+/// Shared mutable user store used to test account switching, secret rotation, and malformed
+/// secrets after a successful 2FA login in the same session.
+#[derive(Clone, Default)]
+struct MutableUsers {
+    users: Arc<RwLock<BTreeMap<u64, TestUser>>>,
+}
+
+impl MutableUsers {
+    fn new(initial: impl IntoIterator<Item = TestUser>) -> Self {
+        let mut map = BTreeMap::new();
+        for user in initial {
+            map.insert(user.id, user);
+        }
+        Self {
+            users: Arc::new(RwLock::new(map)),
+        }
+    }
+
+    fn set_secret(&self, id: u64, secret: Option<String>) {
+        if let Ok(mut guard) = self.users.write()
+            && let Some(user) = guard.get_mut(&id)
+        {
+            user.secret = secret;
+        }
+    }
+
+    fn get(&self, id: u64) -> Option<TestUser> {
+        self.users.read().ok().and_then(|g| g.get(&id).cloned())
+    }
+}
+
+impl UserProvider for MutableUsers {
+    type User = TestUser;
+
+    async fn find(&self, id: &u64) -> laravel::Result<Option<TestUser>> {
+        Ok(self.get(*id))
+    }
+
+    async fn find_for_login(&self, _identifier: &str) -> laravel::Result<Option<TestUser>> {
+        Ok(self.get(1))
+    }
+
+    async fn update_password(&self, _user: &TestUser, _hash: &PasswordHash) -> laravel::Result<()> {
+        Ok(())
+    }
+
+    async fn update_remember_token(&self, _user: &TestUser, _token: &str) -> laravel::Result<()> {
+        Ok(())
+    }
+}
+
+struct MutableUsersProvider(MutableUsers);
+
+impl ServiceProvider for MutableUsersProvider {
+    fn register(&self, app: &mut Registrar) {
+        let users = self.0.clone();
+        app.singleton(move |_| {
+            let users = users.clone();
+            async move { Ok(users) }
+        });
+    }
+}
+
+fn build_mutable_http_app(users: MutableUsers, config: Google2FaConfig) -> Application {
+    let route_users = users.clone();
+    Application::configure()
+        .with_providers(move |providers| {
+            providers.add(Google2FaServiceProvider);
+            providers.add(MutableUsersProvider(users.clone()));
+        })
+        .with_config(move |cfg, _| {
+            cfg.app.key = Some("base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_owned());
+            cfg.set(config.clone());
+        })
+        .with_auth(|auth, _| {
+            auth.session::<MutableUsers>();
+        })
+        .with_routing(move |routing, _| {
+            let route_users = route_users.clone();
+            routing.web(move |route: &mut Router| {
+                let u1 = route_users.clone();
+                route.post("/login/1", move |auth: laravel::auth::Auth<TestUser>| {
+                    let u1 = u1.clone();
+                    async move {
+                        let user = u1.get(1).ok_or_else(|| laravel::Error::msg("missing user 1"))?;
+                        auth.login(&user).await?;
+                        Ok::<_, laravel::Error>("logged-in-1")
+                    }
+                });
+                let u2 = route_users.clone();
+                route.post("/login/2", move |auth: laravel::auth::Auth<TestUser>| {
+                    let u2 = u2.clone();
+                    async move {
+                        let user = u2.get(2).ok_or_else(|| laravel::Error::msg("missing user 2"))?;
+                        auth.login(&user).await?;
+                        Ok::<_, laravel::Error>("logged-in-2")
+                    }
+                });
+                route.get("/home", || async { "we are home" }).middleware(
+                    Google2FaMiddleware::<TestUser>::new().on_challenge(|ctx| {
+                        Response::new(format!("challenge:{}:{}", ctx.status.as_u16(), ctx.message))
+                            .with_status(ctx.status)
+                    }),
+                );
+                route
+                    .post("/verify", || async { "google2fa passed" })
+                    .middleware(Google2FaMiddleware::<TestUser>::new());
+            });
+        })
+        .create()
+}
+
+#[tokio::test]
+async fn middleware_invalidates_approval_on_account_switch_rotation_and_malformed_secret()
+-> Result<(), Google2FaError> {
+    let users = MutableUsers::new([
+        TestUser {
+            id: 1,
+            secret: Some(SECRET.to_owned()),
+        },
+        TestUser {
+            id: 2,
+            secret: Some(SECRET.to_owned()),
+        },
+    ]);
+    let app = build_mutable_http_app(users.clone(), Google2FaConfig::new());
+    let service = app.resolve::<Google2FaService>().await;
+
+    // 1. User 1 signs in and completes 2FA.
+    let login1 = app.post("/login/1").await;
+    login1.assert_ok();
+    let otp1 = service.get_current_otp(SECRET)?;
+    let verified1 = app
+        .post("/verify")
+        .with_cookies_from(&login1)
+        .json(serde_json::json!({ "one_time_password": otp1 }))
+        .await;
+    verified1.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&verified1)
+        .await
+        .assert_see("we are home");
+
+    // 2. Account switch in the same session: even with the same secret, User 2 must NOT inherit
+    //    User 1's cached 2FA approval (and stale approval is cleared).
+    let login2 = app.post("/login/2").with_cookies_from(&verified1).await;
+    login2.assert_ok();
+    let switched_home = app.get("/home").with_cookies_from(&login2).await;
+    switched_home.assert_ok();
+    switched_home.assert_see("challenge:200:");
+
+    // Complete 2FA as User 2 so User 2 now has an active bound session.
+    let otp2 = service.get_current_otp(SECRET)?;
+    let verified2 = app
+        .post("/verify")
+        .with_cookies_from(&switched_home)
+        .json(serde_json::json!({ "one_time_password": otp2 }))
+        .await;
+    verified2.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&verified2)
+        .await
+        .assert_see("we are home");
+
+    // 3. Secret rotation after login: rotating User 2's secret invalidates the cached approval.
+    users.set_secret(2, Some(SECOND_SECRET.to_owned()));
+    let rotated_home = app.get("/home").with_cookies_from(&verified2).await;
+    rotated_home.assert_ok();
+    rotated_home.assert_see("challenge:200:");
+
+    // Re-verify with the new secret.
+    let new_otp = service.get_current_otp(SECOND_SECRET)?;
+    let verified_rotated = app
+        .post("/verify")
+        .with_cookies_from(&rotated_home)
+        .json(serde_json::json!({ "one_time_password": new_otp }))
+        .await;
+    verified_rotated.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&verified_rotated)
+        .await
+        .assert_see("we are home");
+
+    // 4. Malformed secret after login: fails closed AND clears the cached approval so restoring
+    //    the previous secret later still requires a fresh OTP.
+    users.set_secret(2, Some("corrupted-secret!".to_owned()));
+    let malformed = app.get("/home").with_cookies_from(&verified_rotated).await;
+    assert_ne!(malformed.status(), StatusCode::OK);
+    assert!(!malformed.text().contains("we are home"));
+    assert!(!malformed.text().contains("corrupted-secret!"));
+
+    users.set_secret(2, Some(SECOND_SECRET.to_owned()));
+    let after_restore = app.get("/home").with_cookies_from(&malformed).await;
+    after_restore.assert_ok();
+    after_restore.assert_see("challenge:200:");
+
+    Ok(())
+}
+
+#[test]
+fn authenticator_clears_approval_on_secret_change_and_enforces_atomic_counter_advance()
+-> Result<(), AuthenticatorError> {
+    let service = Google2FaService::new(Google2FaConfig::new().with_forbid_old_passwords(true));
+    let mut session = MemorySessionStore::new();
+
+    {
+        let mut auth = Authenticator::boot(&service, &mut session);
+        assert_eq!(auth.check_otp(SECRET, Some("512396"), NOW)?, OtpStatus::Valid);
+        assert!(auth.is_authenticated(Some(SECRET), None, NOW)?);
+    }
+    assert!(
+        session
+            .get_str(&format!("google2fa.{SESSION_AUTH_BINDING}"))
+            .is_some()
+    );
+    {
+        let mut auth = Authenticator::boot(&service, &mut session);
+        // Rotating to another secret clears the stale approval and demands a fresh OTP.
+        assert!(!auth.is_authenticated(Some(SECOND_SECRET), None, NOW)?);
+    }
+    assert_eq!(
+        session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
+        None
+    );
+    assert_eq!(
+        session.get_str(&format!("google2fa.{SESSION_AUTH_BINDING}")),
+        None
+    );
+
+    // Simulate a backing store where a concurrent request already advanced `otp_timestamp`
+    // between read and write (`advance_u64_if_greater` returns false).
+    struct RacedStore {
+        inner: MemorySessionStore,
+    }
+    impl TwoFactorSession for RacedStore {
+        fn get_bool(&self, key: &str) -> Option<bool> {
+            self.inner.get_bool(key)
+        }
+        fn put_bool(&mut self, key: &str, value: bool) {
+            self.inner.put_bool(key, value);
+        }
+        fn get_u64(&self, key: &str) -> Option<u64> {
+            self.inner.get_u64(key)
+        }
+        fn put_u64(&mut self, key: &str, value: u64) {
+            self.inner.put_u64(key, value);
+        }
+        fn get_str(&self, key: &str) -> Option<String> {
+            self.inner.get_str(key)
+        }
+        fn put_str(&mut self, key: &str, value: &str) {
+            self.inner.put_str(key, value);
+        }
+        fn advance_u64_if_greater(&mut self, _key: &str, _value: u64) -> bool {
+            false
+        }
+        fn forget(&mut self, key: &str) {
+            self.inner.forget(key);
+        }
+    }
+
+    let mut raced = RacedStore {
+        inner: MemorySessionStore::new(),
+    };
+    let mut auth = Authenticator::boot(&service, &mut raced);
+    assert_eq!(auth.check_otp(SECRET, Some("512396"), NOW)?, OtpStatus::Invalid);
+    assert!(!auth.two_factor_auth_still_valid(NOW));
+    Ok(())
 }
 
 #[tokio::test]

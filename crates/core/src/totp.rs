@@ -82,15 +82,32 @@ fn compute_hmac(algorithm: Algorithm, secret: &[u8], counter: u64) -> (DigestBuf
 }
 
 /// Applies RFC 4226 Section 5.4 dynamic truncation, returning the 31-bit integer.
+///
+/// Scans every in-bounds candidate offset (`0..=min(15, hash.len() - 4)`) in fixed order and
+/// selects the 4-byte big-endian word matching `last & 0x0F` with [`ConditionallySelectable`],
+/// avoiding a secret-dependent memory address lookup on HMAC digests.
 fn dynamic_truncate(hash: &[u8]) -> Result<u32, Google2FaError> {
     let Some(&last) = hash.last() else {
         return Err(Google2FaError::InvalidDigestLength { length: 0 });
     };
-    let offset = usize::from(last & 0x0F);
-    let Some(&[b0, b1, b2, b3]) = hash.get(offset..offset + 4) else {
+    if hash.len() < 4 {
         return Err(Google2FaError::InvalidDigestLength { length: hash.len() });
-    };
-    Ok(u32::from_be_bytes([b0, b1, b2, b3]) & 0x7FFF_FFFF)
+    }
+    let target_offset = last & 0x0F;
+    let max_offset = (hash.len() - 4).min(15) as u8;
+    let mut selected: u32 = 0;
+    let mut found = Choice::from(0u8);
+    for offset in 0..=max_offset {
+        let idx = usize::from(offset);
+        let word = u32::from_be_bytes([hash[idx], hash[idx + 1], hash[idx + 2], hash[idx + 3]]);
+        let is_target = offset.ct_eq(&target_offset);
+        selected.conditional_assign(&word, is_target);
+        found |= is_target;
+    }
+    if !bool::from(found) {
+        return Err(Google2FaError::InvalidDigestLength { length: hash.len() });
+    }
+    Ok(selected & 0x7FFF_FFFF)
 }
 
 /// Writes the lowest `digits` decimal digits of `value`, left zero-padded, into `out[..digits]`.

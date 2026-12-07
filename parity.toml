@@ -89,6 +89,7 @@ status = "covered"
 tests = [
   "crates/core/src/lib.rs::generated_non_power_of_two_keys_are_always_canonical",
   "crates/core/src/lib.rs::rejects_oversized_window_and_secret",
+  "crates/core/src/base32.rs::generate_secret_key_with_prefix_encodes_zero_byte_and_caps_before_encoding",
 ]
 core = true
 
@@ -102,6 +103,7 @@ tests = [
   "conformance/cases/verify.json#verify-sha1-window2-outside-plus3",
   "conformance/cases/verify.json#verify-sha1-window0-rejects-drift",
   "conformance/cases/verify.json#verify-alias-swapped-args",
+  "crates/core/tests/conformance.rs::verify_alias_accepts_code_then_secret_directly",
   "conformance/cases/verify.json#verify-sha256-window2-exact",
   "conformance/cases/verify.json#verify-sha512-window2-exact",
   "conformance/cases/verify.json#set-algorithm-invalid-md5",
@@ -168,6 +170,7 @@ tests = [
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_enforces_2fa_and_persists_session",
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_bypasses_when_disabled_or_user_not_activated",
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_fails_closed_on_invalid_stored_secret",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_invalidates_approval_on_account_switch_rotation_and_malformed_secret",
 ]
 core = true
 
@@ -180,12 +183,13 @@ core = false
 
 [[ability]]
 id = "security.strict_base32_bounds_and_uri_validation"
-upstream = "Unbounded secret length, window, digits and period, permissive non-canonical Base32 trailing bits, unchecked otpauth:// URI inputs, negative time-steps, and 32-bit pack('N*', 0, $counter) encoding"
+upstream = "Unbounded secret length, window, digits and period, permissive non-canonical Base32 trailing bits, PHP empty('0') prefix omission, unchecked otpauth:// URI inputs, negative time-steps, and 32-bit pack('N*', 0, $counter) encoding"
 status = "diverged"
-reason = "Rust enforces MAX_SECRET_KEY_LENGTH (1024), MAX_WINDOW (60), 1..=10 digits and a period of at least 1 second, strict RFC 4648 canonical Base32 decoding, full 64-bit counter encoding, and no time-steps below 0; get_qr_code_url rejects ASCII control characters or invalid secrets and writes the secret in uppercase."
+reason = "Rust enforces MAX_SECRET_KEY_LENGTH (1024, checked before encoding prefixes), MAX_WINDOW (60), 1..=10 digits and a period of at least 1 second, strict RFC 4648 canonical Base32 decoding, encodes a single-byte b\"0\" prefix instead of treating it as empty, uses full 64-bit counter encoding, and checks no time-steps below 0; get_qr_code_url rejects ASCII control characters or invalid secrets and writes the secret in uppercase."
 tests = [
   "crates/core/src/lib.rs::strict_base32_rejects_padding_invalid_lengths_and_non_canonical_bits",
   "crates/core/src/lib.rs::rejects_oversized_window_and_secret",
+  "crates/core/src/base32.rs::generate_secret_key_with_prefix_encodes_zero_byte_and_caps_before_encoding",
   "crates/core/src/lib.rs::qr_url_rejects_control_chars_and_invalid_secret",
   "crates/core/src/totp.rs::rejects_invalid_digit_counts_and_short_digests",
   "crates/core/src/totp.rs::verification_edges_never_overflow",
@@ -208,11 +212,13 @@ core = false
 
 [[ability]]
 id = "laravel.fail_closed_session_and_body_input"
-upstream = "Google2FA::passwordExpired treating a missing auth_time as fresh, and Input reading one_time_password from the query string as well as the body"
+upstream = "Google2FA::passwordExpired treating a missing auth_time as fresh, unbound auth_passed session approval, and Input reading one_time_password from the query string as well as the body"
 status = "diverged"
-reason = "With a non-zero lifetime, a 2FA session without auth_time counts as expired (fail closed), and the middlewares read the code from the JSON or form body only so codes stay out of access logs."
+reason = "Cached 2FA approvals are bound to the authenticated user ID and active TOTP secret (cleared on account switch, secret rotation, or malformed secret), a session with a non-zero lifetime and missing auth_time counts as expired, and the middlewares read the code from the JSON or form body only so codes stay out of access logs."
 tests = [
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::authenticator_expires_session_without_auth_time_when_lifetime_is_set",
   "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_ignores_otp_in_query_string",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::middleware_invalidates_approval_on_account_switch_rotation_and_malformed_secret",
+  "crates/laravel-rust-google2fa/tests/laravel_adapter.rs::authenticator_clears_approval_on_secret_change_and_enforces_atomic_counter_advance",
 ]
 core = false

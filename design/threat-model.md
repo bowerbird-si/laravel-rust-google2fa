@@ -14,8 +14,9 @@ leaks the shared secret that defines every future code.
   codes forever.
 - **One-time passwords:** codes submitted by users (attacker-controlled input) and the expected codes
   computed for each step of the verification window.
-- **2FA session state:** `google2fa.auth_passed`, `google2fa.auth_time` and `google2fa.otp_timestamp`
-  in the Laravel session; whoever controls them is treated as having passed 2FA.
+- **2FA session state:** `google2fa.auth_passed`, `google2fa.auth_time`, `google2fa.auth_binding`
+  and `google2fa.otp_timestamp` in the Laravel session; whoever controls them is treated as having
+  passed 2FA for that user and credential.
 - **Configuration:** `Google2FaConfig` (enabled flag, lifetime, keep-alive, window,
   `forbid_old_passwords`) and the `OTP_*` environment variables that seed it.
 - **Process resources:** CPU and memory of the host application.
@@ -65,7 +66,9 @@ Trust boundaries:
     `ConditionallySelectable` instead of a branch.
   - Expected codes are rendered by `totp::write_padded_digits`, which always runs exactly `digits`
     divisions by the constant `10` into a fixed buffer, so neither the digits nor their count
-    influence timing. Dynamic truncation (`totp::dynamic_truncate`) reads a fixed 4-byte slice.
+    influence timing. Dynamic truncation (`totp::dynamic_truncate`) scans every in-bounds candidate
+    offset (`0..=15` for all HMAC digests) in fixed order and selects the 4-byte word with
+    `subtle::ConditionallySelectable`, avoiding a secret-dependent memory address lookup.
   - The early returns before the loop depend only on public values: the candidate's length and
     character class (chosen by the attacker), the configured digit count and window, and
     `old_counter`.
@@ -100,17 +103,20 @@ Trust boundaries:
     persisted. `old_counter == u64::MAX` returns `None` without overflow; all bounds use
     `saturating_sub` / `saturating_add`, so counters at `0` and `u64::MAX` are safe (unit test
     `verification_edges_never_overflow`, fuzz target `verify_otp`).
-  - With `forbid_old_passwords`, `Authenticator::check_otp` stores the matched step in
-    `google2fa.otp_timestamp` and `Authenticator::verify_google2fa` passes it back
-    (`crates/laravel-rust-google2fa/src/authenticator.rs`).
+  - With `forbid_old_passwords`, `Authenticator::check_otp` / `check_otp_for` updates
+    `google2fa.otp_timestamp` via `TwoFactorSession::advance_u64_if_greater` and rejects the attempt
+    if the counter did not strictly advance (`crates/laravel-rust-google2fa/src/authenticator.rs`,
+    test `authenticator_clears_approval_on_secret_change_and_enforces_atomic_counter_advance`).
   - The `verify_otp` fuzz target asserts replay monotonicity: after a step is accepted, the same code
     is only ever accepted again at a strictly later step.
 - **Residual risk:**
-  - `forbid_old_passwords` is off by default (PHP parity) and is per session: two sessions of the same
-    user can each spend the same code, and two concurrent requests in one session can both pass before
-    either stores the counter. Stateless mode (`Google2FaStatelessMiddleware`) never stores it.
-    `docs/security.md` tells applications that need strict single use to persist the counter on the
-    user record and update it atomically.
+  - `forbid_old_passwords` is off by default (PHP parity) and is per session: `LaravelSessionStore`
+    serializes concurrent counter advances across threads sharing a `Session` handle, but standard
+    Laravel session drivers load and save snapshots per HTTP request, so concurrent HTTP requests or
+    two separate sessions of the same user can still race unless the session backend serializes
+    requests or the application persists the counter atomically on the user record. Stateless mode
+    (`Google2FaStatelessMiddleware`) never stores it. `docs/security.md` tells applications that need
+    strict single use to persist the counter on the user record and update it atomically.
   - `logout` (also called on lifetime expiry) forgets `otp_timestamp`, matching PHP; with a very large
     window a code could be accepted again after expiry.
 
@@ -163,9 +169,11 @@ Trust boundaries:
   - No `Google2FaError` variant carries secret material: secret errors report lengths only.
     `InvalidAlgorithm` echoes the algorithm name, which is configuration.
   - Stored default secrets are `Zeroizing<String>`; decoded keys are `Zeroizing<Vec<u8>>`;
-    normalized copies, HMAC digests (`DigestBuffer`), expected codes (`OtpDigits`) and
-    whitespace-stripped candidate codes are zeroized on drop. The `zeroize` features of `hmac`,
-    `sha1` and `sha2` wipe the MAC state, which holds the key-derived inner and outer pads.
+    normalized copies, HMAC digests (`DigestBuffer`), expected codes (`OtpDigits`),
+    whitespace-stripped candidate codes, and middleware-extracted OTP bodies are zeroized on drop.
+    The middleware borrows the stored secret directly from the resolved user without cloning it. The
+    `zeroize` features of `hmac`, `sha1` and `sha2` wipe the MAC state, which holds the key-derived
+    inner and outer pads.
   - The middleware fails with an error, not a response containing the secret, when a stored secret
     is invalid (test `middleware_fails_closed_on_invalid_stored_secret`).
 - **Residual risk:** the caller owns the `&str` secret it passes in and the `String` returned by
@@ -195,12 +203,20 @@ Trust boundaries:
 - **Risk:** fail-open paths in the middleware: a disabled flag, a missing user or secret, a session
   without a timestamp, a malformed stored secret, an OTP read from a logged URL, or a fixed session.
 - **Mitigation:**
+  - **User and credential binding:** `handle_middleware`
+    (`crates/laravel-rust-google2fa/src/laravel_adapter.rs`) validates the user's current stored
+    secret and computes a domain-separated SHA-256 digest of `(user_id, raw_secret)` stored in
+    `google2fa.auth_binding` before honoring any cached session approval. Switching accounts in the
+    same session, rotating the user's secret, or encountering a malformed stored secret clears the
+    stale approval (`logout`) and forces re-verification or fails closed (test
+    `middleware_invalidates_approval_on_account_switch_rotation_and_malformed_secret`).
   - **Fail closed on errors:** in `handle_middleware` (`crates/laravel-rust-google2fa/src/laravel_adapter.rs`)
-    any `Authenticator::check_otp` error (invalid stored secret, clock before 1970) becomes a
-    `laravel::Error`; the protected handler never runs.
-  - **Lifetime expiry:** `Authenticator::password_expired` logs out when `lifetime > 0` and either the
-    elapsed whole minutes exceed `lifetime` or `auth_time` is missing (PHP would treat a missing time
-    as fresh). A clock moving backwards saturates to zero elapsed minutes (test
+    any invalid stored secret or `Authenticator::check_otp_for` error (clock before 1970) clears
+    stale approval and becomes a `laravel::Error`; the protected handler never runs.
+  - **Lifetime expiry:** `Authenticator::password_expired` logs out when `lifetime > 0` and either
+    `now.abs_diff(auth_time) / 60 > lifetime` (matching PHP's `Carbon::diffInMinutes(..., true)` so
+    a clock rollback larger than `lifetime` cannot extend the session) or `auth_time` is missing
+    (PHP would treat a missing time as fresh; test
     `authenticator_expires_session_without_auth_time_when_lifetime_is_set`).
   - **Stateless bypass:** `Authenticator::boot_stateless` ignores the session entirely
     (`two_factor_auth_still_valid` returns `false`, `login` and `logout` are no-ops), so a stateless
@@ -230,8 +246,9 @@ Trust boundaries:
   counters; panics on short digests or unusual input.
 - **Mitigation:**
   - Secrets over `MAX_SECRET_KEY_LENGTH = 1024` characters are rejected before any allocation
-    (`validate_and_normalize_secret`); generation checks `prefix + length` with `checked_add`
-    before allocating.
+    (`validate_and_normalize_secret`); `base32::generate_secret_key_with_prefix` computes the
+    encoded prefix length with checked arithmetic and enforces `MAX_SECRET_KEY_LENGTH` before
+    encoding or allocating the prefix.
   - `period == 0` and digit counts outside `1..=10` are rejected on write
     (`set_key_regeneration`, `set_one_time_password_length`), so `get_timestamp` never divides by
     zero and truncation never overflows `u32`.

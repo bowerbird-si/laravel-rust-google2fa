@@ -47,9 +47,45 @@ fn php_fixtures() -> Result<(), Box<dyn Error>> {
         }
     }
 
-    assert!(total_cases >= 90, "expected >= 90 cases, got {total_cases}");
+    let parity_toml = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../parity.toml"))?;
+    let declared_count = parse_declared_fixture_count(&parity_toml)?;
+    assert_eq!(
+        total_cases, declared_count,
+        "executed fixture count ({total_cases}) does not match parity.toml [fixtures] count ({declared_count})"
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     Ok(())
+}
+
+#[test]
+fn verify_alias_accepts_code_then_secret_directly() -> Result<(), Google2FaError> {
+    let g2fa = Google2Fa::new().with_window(1)?;
+    let secret = "ADUMJO5634NPDEKW";
+    let code = g2fa.get_current_otp(secret)?;
+    assert!(g2fa.verify(&code, secret)?);
+    // Swapping arguments passes the 6-digit code as the secret, which must fail validation.
+    assert!(g2fa.verify(secret, &code).is_err());
+    Ok(())
+}
+
+fn parse_declared_fixture_count(parity_toml: &str) -> Result<usize, Box<dyn Error>> {
+    let mut in_fixtures = false;
+    for line in parity_toml.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_fixtures = trimmed == "[fixtures]";
+            continue;
+        }
+        if in_fixtures && let Some(rest) = trimmed.strip_prefix("count") {
+            let value = rest
+                .trim()
+                .strip_prefix('=')
+                .ok_or("malformed fixtures.count")?
+                .trim();
+            return Ok(value.parse::<usize>()?);
+        }
+    }
+    Err("missing [fixtures] count in parity.toml".into())
 }
 
 fn json_files(dir: &Path) -> Result<Vec<OsString>, Box<dyn Error>> {

@@ -271,14 +271,17 @@ pub(crate) fn generate_secret_key_with_prefix(
     prefix: &[u8],
     enforce_google_authenticator_compatibility: bool,
 ) -> Result<String, Google2FaError> {
-    let encoded_prefix = if prefix.is_empty() {
-        String::new()
-    } else {
-        to_base32(prefix)
-    };
+    // Compute the unpadded Base32 length of `prefix` before allocating so oversized prefixes fail
+    // immediately without allocating a large intermediate buffer.
+    let encoded_prefix_len = (prefix.len() / 5)
+        .checked_mul(8)
+        .and_then(|full| full.checked_add(((prefix.len() % 5) * 8).div_ceil(5)))
+        .ok_or(Google2FaError::SecretKeyTooLong {
+            actual: usize::MAX,
+            maximum: MAX_SECRET_KEY_LENGTH,
+        })?;
 
-    let total_len = encoded_prefix
-        .len()
+    let total_len = encoded_prefix_len
         .checked_add(length)
         .ok_or(Google2FaError::SecretKeyTooLong {
             actual: usize::MAX,
@@ -314,6 +317,13 @@ pub(crate) fn generate_secret_key_with_prefix(
     if matches!(rem, 1 | 3 | 6) {
         return Err(Google2FaError::InvalidBase32Length { length: total_len });
     }
+
+    let encoded_prefix = if prefix.is_empty() {
+        String::new()
+    } else {
+        to_base32(prefix)
+    };
+    debug_assert_eq!(encoded_prefix.len(), encoded_prefix_len);
 
     let mut random_bytes = Zeroizing::new(vec![0u8; length]);
     if length > 0 {
@@ -404,6 +414,26 @@ mod tests {
                 bytes.as_slice()
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn generate_secret_key_with_prefix_encodes_zero_byte_and_caps_before_encoding()
+    -> Result<(), Google2FaError> {
+        // Unlike PHP (`if ($prefix)` treats `"0"` as empty), Rust encodes `b"0"` -> `"GA"`.
+        let secret = generate_secret_key_with_prefix(14, b"0", true)?;
+        assert_eq!(secret.len(), 16);
+        assert!(secret.starts_with("GA"));
+
+        // Oversized prefix fails immediately with SecretKeyTooLong.
+        let oversized = vec![b'A'; MAX_SECRET_KEY_LENGTH];
+        assert_eq!(
+            generate_secret_key_with_prefix(0, &oversized, false),
+            Err(Google2FaError::SecretKeyTooLong {
+                actual: (oversized.len() * 8).div_ceil(5),
+                maximum: MAX_SECRET_KEY_LENGTH,
+            })
+        );
         Ok(())
     }
 }

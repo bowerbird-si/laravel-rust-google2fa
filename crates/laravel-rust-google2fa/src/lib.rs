@@ -33,7 +33,7 @@ pub use laravel_rust_google2fa_core::{
 
 pub use crate::authenticator::{
     Authenticator, AuthenticatorError, LaravelSessionStore, MemorySessionStore, NoopSessionStore, OtpStatus,
-    SESSION_AUTH_PASSED, SESSION_AUTH_TIME, SESSION_OTP_TIMESTAMP, TwoFactorSession,
+    SESSION_AUTH_BINDING, SESSION_AUTH_PASSED, SESSION_AUTH_TIME, SESSION_OTP_TIMESTAMP, TwoFactorSession,
 };
 pub use crate::config::{DEFAULT_OTP_INPUT, DEFAULT_SESSION_VAR, ErrorMessages, Google2FaConfig};
 pub use crate::laravel_adapter::{

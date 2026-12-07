@@ -2,13 +2,21 @@
 //! `PragmaRX\Google2FALaravel\Support\Authenticator`.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::sync::{Mutex, PoisonError};
 
 use laravel::http::StatusCode;
 use laravel::session::Session;
 use laravel_rust_google2fa_core::Google2FaError;
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 use thiserror::Error;
+use zeroize::Zeroize;
 
 use crate::Google2FaService;
+
+/// Process-local lock serializing conditional counter advances on shared [`Session`] handles.
+static SESSION_COUNTER_LOCK: Mutex<()> = Mutex::new(());
 
 /// Session sub-key storing whether 2FA passed (`auth_passed`).
 ///
@@ -24,6 +32,40 @@ pub const SESSION_AUTH_TIME: &str = "auth_time";
 ///
 /// Mirrors `PragmaRX\Google2FALaravel\Support\Constants::SESSION_OTP_TIMESTAMP`.
 pub const SESSION_OTP_TIMESTAMP: &str = "otp_timestamp";
+
+/// Session sub-key storing the cryptographic digest binding a 2FA approval to the authenticated
+/// account and active TOTP secret (`auth_binding`).
+pub const SESSION_AUTH_BINDING: &str = "auth_binding";
+
+/// Computes a domain-separated SHA-256 digest binding a 2FA session approval to an optional
+/// authenticated subject identifier and the decoded raw TOTP key bytes.
+///
+/// Storing this digest prevents a cached 2FA approval from surviving an account switch or secret
+/// rotation without placing any secret material in session storage.
+pub(crate) fn compute_auth_binding(subject: Option<&str>, raw_secret: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"laravel-rust-google2fa:auth-binding:v1\0");
+    match subject {
+        Some(id) => {
+            hasher.update([1u8]);
+            hasher.update((id.len() as u64).to_be_bytes());
+            hasher.update(id.as_bytes());
+        }
+        None => {
+            hasher.update([0u8]);
+        }
+    }
+    hasher.update((raw_secret.len() as u64).to_be_bytes());
+    hasher.update(raw_secret);
+
+    let mut digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for &byte in &digest {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    digest.as_mut_slice().zeroize();
+    hex
+}
 
 /// Outcome of checking an incoming OTP submission.
 ///
@@ -83,11 +125,36 @@ pub trait TwoFactorSession {
     /// Writes an unsigned 64-bit integer under `key`.
     fn put_u64(&mut self, key: &str, value: u64);
 
+    /// Reads a string stored under `key`.
+    fn get_str(&self, key: &str) -> Option<String>;
+
+    /// Writes a string under `key`.
+    fn put_str(&mut self, key: &str, value: &str);
+
+    /// Conditionally writes `value` under `key` only when no counter is stored yet or the stored
+    /// counter is strictly less than `value`.
+    ///
+    /// Returns `true` when the counter advanced, or `false` when an equal or newer counter was
+    /// already recorded (blocking concurrent replay within the same session).
+    fn advance_u64_if_greater(&mut self, key: &str, value: u64) -> bool {
+        if self.get_u64(key).is_some_and(|existing| value <= existing) {
+            return false;
+        }
+        self.put_u64(key, value);
+        true
+    }
+
     /// Removes `key` from the session.
     fn forget(&mut self, key: &str);
 }
 
 /// Adapter backing [`TwoFactorSession`] with a live `laravel::session::Session`.
+///
+/// [`TwoFactorSession::advance_u64_if_greater`] serializes updates across threads sharing a cloned
+/// [`Session`] handle. Note that standard Laravel session drivers load and save snapshots per HTTP
+/// request; strict cross-request single-use replay prevention across concurrent HTTP requests
+/// requires serialized session locking or persisting the verified counter atomically in your
+/// database via [`Google2FaService::verify_key_newer`].
 #[derive(Debug)]
 pub struct LaravelSessionStore<'a> {
     session: &'a Session,
@@ -118,6 +185,29 @@ impl TwoFactorSession for LaravelSessionStore<'_> {
         self.session.put(key, value);
     }
 
+    fn get_str(&self, key: &str) -> Option<String> {
+        self.session.get::<String>(key)
+    }
+
+    fn put_str(&mut self, key: &str, value: &str) {
+        self.session.put(key, value);
+    }
+
+    fn advance_u64_if_greater(&mut self, key: &str, value: u64) -> bool {
+        let _guard = SESSION_COUNTER_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self
+            .session
+            .get::<u64>(key)
+            .is_some_and(|existing| value <= existing)
+        {
+            return false;
+        }
+        self.session.put(key, value);
+        true
+    }
+
     fn forget(&mut self, key: &str) {
         self.session.forget(key);
     }
@@ -128,6 +218,7 @@ impl TwoFactorSession for LaravelSessionStore<'_> {
 pub struct MemorySessionStore {
     bools: BTreeMap<String, bool>,
     ints: BTreeMap<String, u64>,
+    strings: BTreeMap<String, String>,
 }
 
 impl MemorySessionStore {
@@ -155,9 +246,18 @@ impl TwoFactorSession for MemorySessionStore {
         self.ints.insert(key.to_owned(), value);
     }
 
+    fn get_str(&self, key: &str) -> Option<String> {
+        self.strings.get(key).cloned()
+    }
+
+    fn put_str(&mut self, key: &str, value: &str) {
+        self.strings.insert(key.to_owned(), value.to_owned());
+    }
+
     fn forget(&mut self, key: &str) {
         self.bools.remove(key);
         self.ints.remove(key);
+        self.strings.remove(key);
     }
 }
 
@@ -177,6 +277,12 @@ impl TwoFactorSession for NoopSessionStore {
     }
 
     fn put_u64(&mut self, _key: &str, _value: u64) {}
+
+    fn get_str(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn put_str(&mut self, _key: &str, _value: &str) {}
 
     fn forget(&mut self, _key: &str) {}
 }
@@ -258,6 +364,16 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         }
     }
 
+    /// Validates `user_secret` and computes the session binding digest for `(subject, user_secret)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`Google2FaError`] if `user_secret` is invalid Base32.
+    pub fn binding_for(&self, subject: Option<&str>, user_secret: &str) -> Result<String, Google2FaError> {
+        let raw = self.service.google2fa().base32_decode(user_secret)?;
+        Ok(compute_auth_binding(subject, &raw))
+    }
+
     /// Marks the current session as 2FA-authenticated at `now_unix_secs` (`login`).
     pub fn login(&mut self, now_unix_secs: u64) {
         if self.stateless {
@@ -265,8 +381,30 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         }
         let passed_key = self.session_key(SESSION_AUTH_PASSED);
         let time_key = self.session_key(SESSION_AUTH_TIME);
+        let binding_key = self.session_key(SESSION_AUTH_BINDING);
         self.session.put_bool(&passed_key, true);
         self.session.put_u64(&time_key, now_unix_secs);
+        self.session.forget(&binding_key);
+    }
+
+    /// Marks the current session as 2FA-authenticated at `now_unix_secs` and binds the approval to
+    /// `binding` (computed from the authenticated user ID and active TOTP secret).
+    pub fn login_bound(&mut self, binding: &str, now_unix_secs: u64) {
+        if self.stateless {
+            return;
+        }
+        let binding_key = self.session_key(SESSION_AUTH_BINDING);
+        if let Some(existing) = self.session.get_str(&binding_key)
+            && !bool::from(existing.as_bytes().ct_eq(binding.as_bytes()))
+        {
+            let otp_ts_key = self.session_key(SESSION_OTP_TIMESTAMP);
+            self.session.forget(&otp_ts_key);
+        }
+        let passed_key = self.session_key(SESSION_AUTH_PASSED);
+        let time_key = self.session_key(SESSION_AUTH_TIME);
+        self.session.put_bool(&passed_key, true);
+        self.session.put_u64(&time_key, now_unix_secs);
+        self.session.put_str(&binding_key, binding);
     }
 
     /// Clears all Google2FA session state (`logout`).
@@ -277,24 +415,44 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         let passed_key = self.session_key(SESSION_AUTH_PASSED);
         let time_key = self.session_key(SESSION_AUTH_TIME);
         let otp_ts_key = self.session_key(SESSION_OTP_TIMESTAMP);
+        let binding_key = self.session_key(SESSION_AUTH_BINDING);
         self.session.forget(&passed_key);
         self.session.forget(&time_key);
         self.session.forget(&otp_ts_key);
+        self.session.forget(&binding_key);
     }
 
     /// Registers a 2FA login when the user authenticated via a "remember me" cookie,
     /// mirroring PHP's `Listeners\LoginViaRemember`.
+    ///
+    /// Validates `user_secret` and binds the session approval to that secret; an invalid secret
+    /// does not mark the session authenticated.
     pub fn login_via_remember(&mut self, via_remember: bool, user_secret: Option<&str>, now_unix_secs: u64) {
-        if via_remember && Self::is_activated(user_secret) {
-            self.login(now_unix_secs);
+        self.login_via_remember_for(via_remember, None, user_secret, now_unix_secs);
+    }
+
+    /// Registers a subject- and secret-bound 2FA login for a "remember me" authentication.
+    pub fn login_via_remember_for(
+        &mut self,
+        via_remember: bool,
+        subject: Option<&str>,
+        user_secret: Option<&str>,
+        now_unix_secs: u64,
+    ) {
+        if via_remember
+            && let Some(secret) = user_secret.filter(|s| !s.is_empty())
+            && let Ok(binding) = self.binding_for(subject, secret)
+        {
+            self.login_bound(&binding, now_unix_secs);
         }
     }
 
     /// Checks whether the session's 2FA authentication has expired relative to `now_unix_secs`.
     ///
-    /// When `lifetime > 0` and elapsed whole minutes strictly exceed `lifetime`, logs out the
-    /// session and returns `true`. Otherwise refreshes `auth_time` if `keep_alive` is enabled and
-    /// returns `false`.
+    /// When `lifetime > 0` and the absolute difference in whole minutes between `now_unix_secs`
+    /// and `auth_time` strictly exceeds `lifetime` (matching PHP's `Carbon::diffInMinutes(..., true)`
+    /// so clock rollbacks cannot extend a finite lifetime), logs out the session and returns `true`.
+    /// Otherwise refreshes `auth_time` if `keep_alive` is enabled and returns `false`.
     ///
     /// Mirrors PHP's `Google2FA::passwordExpired()`.
     pub fn password_expired(&mut self, now_unix_secs: u64) -> bool {
@@ -305,7 +463,7 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
                 self.logout();
                 return true;
             };
-            let elapsed_minutes = now_unix_secs.saturating_sub(last_auth_secs) / 60;
+            let elapsed_minutes = now_unix_secs.abs_diff(last_auth_secs) / 60;
             if elapsed_minutes > lifetime {
                 self.logout();
                 return true;
@@ -331,12 +489,48 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         passed && !self.password_expired(now_unix_secs)
     }
 
+    /// Returns `true` if the session already passed 2FA for `binding` and has not expired.
+    ///
+    /// When a cached approval exists without a matching binding (for example after an account
+    /// switch or secret rotation), clears all stale 2FA session keys and returns `false`.
+    pub fn two_factor_auth_still_valid_for(&mut self, binding: &str, now_unix_secs: u64) -> bool {
+        if self.stateless {
+            return false;
+        }
+        let passed_key = self.session_key(SESSION_AUTH_PASSED);
+        let passed = self.session.get_bool(&passed_key).unwrap_or(false);
+        if !passed {
+            return false;
+        }
+        let binding_key = self.session_key(SESSION_AUTH_BINDING);
+        let matches = self
+            .session
+            .get_str(&binding_key)
+            .is_some_and(|stored| bool::from(stored.as_bytes().ct_eq(binding.as_bytes())));
+        if !matches {
+            self.logout();
+            return false;
+        }
+        !self.password_expired(now_unix_secs)
+    }
+
     /// Returns `true` if the request may bypass OTP verification (`canPassWithoutCheckingOTP`):
-    /// Google2FA disabled, guest/no secret, or an unexpired 2FA session.
+    /// Google2FA disabled, guest/no secret, or an unexpired 2FA session bound to `user_secret`.
+    ///
+    /// Clears stale session approval and returns `false` if `user_secret` is malformed or does not
+    /// match the session's stored credential binding.
     pub fn can_pass_without_checking_otp(&mut self, user_secret: Option<&str>, now_unix_secs: u64) -> bool {
-        !self.service.config().enabled()
-            || !Self::is_activated(user_secret)
-            || self.two_factor_auth_still_valid(now_unix_secs)
+        if !self.service.config().enabled() || !Self::is_activated(user_secret) {
+            return true;
+        }
+        let Some(secret) = user_secret else {
+            return true;
+        };
+        let Ok(binding) = self.binding_for(None, secret) else {
+            self.logout();
+            return false;
+        };
+        self.two_factor_auth_still_valid_for(&binding, now_unix_secs)
     }
 
     /// Verifies `otp` against `secret` at `now_unix_secs`, enforcing replay protection when
@@ -393,18 +587,54 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
 
     /// Evaluates a submitted OTP against `user_secret` at `now_unix_secs` (`checkOTP`).
     ///
-    /// On [`OtpStatus::Valid`], records the login and (when `forbid_old_passwords` is enabled)
-    /// persists the matched time-step counter in the session.
+    /// On [`OtpStatus::Valid`], records a secret-bound login and (when `forbid_old_passwords` is
+    /// enabled) atomically advances the verified time-step counter in the session store.
     ///
     /// # Errors
     ///
-    /// Returns [`AuthenticatorError::Core`] if `user_secret` is invalid.
+    /// Returns [`AuthenticatorError::Core`] if `user_secret` is invalid (clearing any stale 2FA
+    /// session approval first).
     pub fn check_otp(
         &mut self,
         user_secret: &str,
         otp_input: Option<&str>,
         now_unix_secs: u64,
     ) -> Result<OtpStatus, AuthenticatorError> {
+        self.check_otp_for(None, user_secret, otp_input, now_unix_secs)
+    }
+
+    /// Evaluates a submitted OTP against `user_secret` for `subject` at `now_unix_secs`.
+    ///
+    /// Binds the resulting session approval to `(subject, user_secret)` and clears stale session
+    /// state if the stored secret is malformed or belongs to a different account/credential.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AuthenticatorError::Core`] if `user_secret` is invalid.
+    pub fn check_otp_for(
+        &mut self,
+        subject: Option<&str>,
+        user_secret: &str,
+        otp_input: Option<&str>,
+        now_unix_secs: u64,
+    ) -> Result<OtpStatus, AuthenticatorError> {
+        let binding = match self.binding_for(subject, user_secret) {
+            Ok(binding) => binding,
+            Err(err) => {
+                self.logout();
+                return Err(err.into());
+            }
+        };
+
+        if !self.stateless {
+            let binding_key = self.session_key(SESSION_AUTH_BINDING);
+            if let Some(existing) = self.session.get_str(&binding_key)
+                && !bool::from(existing.as_bytes().ct_eq(binding.as_bytes()))
+            {
+                self.logout();
+            }
+        }
+
         let Some(code) = otp_input.filter(|c| !c.is_empty()) else {
             return Ok(OtpStatus::Empty);
         };
@@ -412,9 +642,11 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         if let Some(matched_step) = self.verify_google2fa(user_secret, code, now_unix_secs)? {
             if !self.stateless && self.service.config().forbid_old_passwords() {
                 let ts_key = self.session_key(SESSION_OTP_TIMESTAMP);
-                self.session.put_u64(&ts_key, matched_step);
+                if !self.session.advance_u64_if_greater(&ts_key, matched_step) {
+                    return Ok(OtpStatus::Invalid);
+                }
             }
-            self.login(now_unix_secs);
+            self.login_bound(&binding, now_unix_secs);
             Ok(OtpStatus::Valid)
         } else {
             Ok(OtpStatus::Invalid)
@@ -422,6 +654,9 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
     }
 
     /// Checks whether the current request is authenticated via 2FA (`isAuthenticated`).
+    ///
+    /// Validates `user_secret` before honoring any cached session approval and binds approvals to
+    /// the active secret.
     ///
     /// # Errors
     ///
@@ -432,13 +667,38 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         otp_input: Option<&str>,
         now_unix_secs: u64,
     ) -> Result<bool, AuthenticatorError> {
-        if self.can_pass_without_checking_otp(user_secret, now_unix_secs) {
+        self.is_authenticated_for(None, user_secret, otp_input, now_unix_secs)
+    }
+
+    /// Checks whether the current request is authenticated via 2FA for `subject`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AuthenticatorError::Core`] if `user_secret` is invalid.
+    pub fn is_authenticated_for(
+        &mut self,
+        subject: Option<&str>,
+        user_secret: Option<&str>,
+        otp_input: Option<&str>,
+        now_unix_secs: u64,
+    ) -> Result<bool, AuthenticatorError> {
+        if !self.service.config().enabled() || !Self::is_activated(user_secret) {
             return Ok(true);
         }
         let Some(secret) = user_secret else {
             return Ok(true);
         };
-        Ok(self.check_otp(secret, otp_input, now_unix_secs)? == OtpStatus::Valid)
+        let binding = match self.binding_for(subject, secret) {
+            Ok(binding) => binding,
+            Err(err) => {
+                self.logout();
+                return Err(err.into());
+            }
+        };
+        if self.two_factor_auth_still_valid_for(&binding, now_unix_secs) {
+            return Ok(true);
+        }
+        Ok(self.check_otp_for(subject, secret, otp_input, now_unix_secs)? == OtpStatus::Valid)
     }
 
     /// Computes the HTTP challenge status code matching PHP's `Response::makeStatusCode()`:

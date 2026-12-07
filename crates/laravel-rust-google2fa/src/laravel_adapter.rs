@@ -11,8 +11,11 @@ use laravel::foundation::ServiceProvider;
 use laravel::http::{Json, Method, Middleware, Next, Request, Response, StatusCode, header};
 use laravel_rust_google2fa_core::{DEFAULT_SECRET_KEY_LENGTH, Google2Fa, Google2FaError};
 use serde_json::{Value, json};
+use zeroize::{Zeroize, Zeroizing};
 
-use crate::authenticator::{Authenticator, LaravelSessionStore, NoopSessionStore, OtpStatus};
+use crate::authenticator::{
+    Authenticator, LaravelSessionStore, NoopSessionStore, OtpStatus, compute_auth_binding,
+};
 use crate::config::Google2FaConfig;
 
 /// Trait implemented by application user models that store a Google2FA Base32 secret.
@@ -321,12 +324,26 @@ where
         return Ok(next.run(request).await);
     };
 
-    let Some(secret) = user
-        .google2fa_secret()
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-    else {
+    let Some(secret) = user.google2fa_secret().filter(|s| !s.is_empty()) else {
         return Ok(next.run(request).await);
+    };
+
+    let subject = serde_json::to_string(&user.auth_id())
+        .map_err(|err| laravel::Error::msg(format!("failed to serialize authenticatable user id: {err}")))?;
+
+    // Validate the user's current stored secret and compute its user+credential binding BEFORE
+    // trusting any cached 2FA session approval.
+    let binding = match service.google2fa().base32_decode(secret) {
+        Ok(raw) => compute_auth_binding(Some(&subject), &raw),
+        Err(err) => {
+            if !stateless && let Ok(session) = request.session() {
+                let session = session.clone();
+                let mut store = LaravelSessionStore::new(&session);
+                let mut auth = Authenticator::boot(&service, &mut store);
+                auth.logout();
+            }
+            return Err(laravel::Error::from(err));
+        }
     };
 
     let now_unix_secs = SystemTime::now()
@@ -338,7 +355,7 @@ where
         let session = request.session()?.clone();
         let mut store = LaravelSessionStore::new(&session);
         let mut auth = Authenticator::boot(&service, &mut store);
-        if auth.two_factor_auth_still_valid(now_unix_secs) {
+        if auth.two_factor_auth_still_valid_for(&binding, now_unix_secs) {
             return Ok(next.run(request).await);
         }
     }
@@ -349,14 +366,24 @@ where
     let otp_status = if stateless {
         let mut store = NoopSessionStore;
         let mut auth = Authenticator::boot_stateless(&service, &mut store);
-        auth.check_otp(&secret, otp_input.as_deref(), now_unix_secs)
-            .map_err(laravel::Error::from)?
+        auth.check_otp_for(
+            Some(&subject),
+            secret,
+            otp_input.as_deref().map(String::as_str),
+            now_unix_secs,
+        )
+        .map_err(laravel::Error::from)?
     } else {
         let session = request.session()?.clone();
         let mut store = LaravelSessionStore::new(&session);
         let mut auth = Authenticator::boot(&service, &mut store);
-        auth.check_otp(&secret, otp_input.as_deref(), now_unix_secs)
-            .map_err(laravel::Error::from)?
+        auth.check_otp_for(
+            Some(&subject),
+            secret,
+            otp_input.as_deref().map(String::as_str),
+            now_unix_secs,
+        )
+        .map_err(laravel::Error::from)?
     };
 
     if otp_status == OtpStatus::Valid {
@@ -393,8 +420,9 @@ async fn resolve_service() -> Arc<Google2FaService> {
     Arc::new(Google2FaService::new(config))
 }
 
-/// Extracts the configured OTP field from a JSON object or form-urlencoded request body.
-fn extract_otp_from_body(request: &Request, field: &str) -> Option<String> {
+/// Extracts the configured OTP field from a JSON object or form-urlencoded request body into
+/// zeroizing storage.
+fn extract_otp_from_body(request: &Request, field: &str) -> Option<Zeroizing<String>> {
     let bytes = request.content()?;
     if bytes.is_empty() {
         return None;
@@ -406,18 +434,26 @@ fn extract_otp_from_body(request: &Request, field: &str) -> Option<String> {
         .to_ascii_lowercase();
 
     if content_type.starts_with("application/json") || content_type.contains("+json") {
-        let value: Value = serde_json::from_slice(bytes).ok()?;
-        let entry = value.get(field)?;
+        let mut value: Value = serde_json::from_slice(bytes).ok()?;
+        let entry = value.get_mut(field)?;
         return match entry {
-            Value::String(s) => Some(s.clone()),
-            Value::Number(n) => Some(n.to_string()),
+            Value::String(s) => Some(Zeroizing::new(std::mem::take(s))),
+            Value::Number(n) => Some(Zeroizing::new(n.to_string())),
             _ => None,
         };
     }
 
     if content_type.starts_with("application/x-www-form-urlencoded") || content_type.is_empty() {
-        let pairs: Vec<(String, String)> = serde_urlencoded::from_bytes(bytes).ok()?;
-        return pairs.into_iter().rfind(|(k, _)| k == field).map(|(_, v)| v);
+        let mut pairs: Vec<(String, String)> = serde_urlencoded::from_bytes(bytes).ok()?;
+        let mut matched: Option<Zeroizing<String>> = None;
+        for (k, mut v) in pairs.drain(..) {
+            if k == field {
+                matched = Some(Zeroizing::new(v));
+            } else {
+                v.zeroize();
+            }
+        }
+        return matched;
     }
 
     None
