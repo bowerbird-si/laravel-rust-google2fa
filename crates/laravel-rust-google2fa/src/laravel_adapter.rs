@@ -316,9 +316,6 @@ where
     U: Authenticatable + HasTwoFactorSecret,
 {
     let service = resolve_service().await;
-    if !service.config().enabled() {
-        return Ok(next.run(request).await);
-    }
 
     let Some(user) = request.user::<U>().await? else {
         if !stateless && let Ok(session) = request.session() {
@@ -339,6 +336,10 @@ where
         }
         return Ok(next.run(request).await);
     };
+
+    if !service.config().enabled() {
+        return Ok(next.run(request).await);
+    }
 
     let subject = user_subject(&user)?;
 

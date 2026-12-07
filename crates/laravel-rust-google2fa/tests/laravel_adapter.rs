@@ -309,12 +309,18 @@ fn build_http_app(user: TestUser, config: Google2FaConfig) -> Application {
                         Ok::<_, laravel::Error>("logged-in")
                     }
                 });
-                route.get("/home", || async { "we are home" }).middleware(
-                    Google2FaMiddleware::<TestUser>::new().on_challenge(|ctx| {
+                route
+                    .get("/home", |auth: laravel::auth::Auth<TestUser>| async move {
+                        let suffix = match auth.user().await? {
+                            Some(user) => format!("user:{}", user.id),
+                            None => "guest".to_owned(),
+                        };
+                        Ok::<_, laravel::Error>(format!("we are home ({suffix})"))
+                    })
+                    .middleware(Google2FaMiddleware::<TestUser>::new().on_challenge(|ctx| {
                         Response::new(format!("challenge:{}:{}", ctx.status.as_u16(), ctx.message))
                             .with_status(ctx.status)
-                    }),
-                );
+                    }));
                 route
                     .post("/verify", || async { "google2fa passed" })
                     .middleware(Google2FaMiddleware::<TestUser>::new());
@@ -569,6 +575,22 @@ fn build_mutable_http_app(users: MutableUsers, config: Google2FaConfig) -> Appli
                         Ok::<_, laravel::Error>("logged-in-2")
                     }
                 });
+                route.post("/drop-auth", |session: laravel::session::Session| async move {
+                    // Simulate clearing the auth user in-place while retaining the session cookie
+                    // (guest transition without full session invalidation).
+                    session.forget("_auth.web");
+                    "guest-now"
+                });
+                route.get(
+                    "/has-g2fa-session",
+                    |session: laravel::session::Session| async move {
+                        if session.has(&format!("google2fa.{SESSION_AUTH_PASSED}")) {
+                            "has-g2fa:true"
+                        } else {
+                            "has-g2fa:false"
+                        }
+                    },
+                );
                 let ur = route_users.clone();
                 route.post(
                     "/remember/1",
@@ -588,12 +610,18 @@ fn build_mutable_http_app(users: MutableUsers, config: Google2FaConfig) -> Appli
                         }
                     },
                 );
-                route.get("/home", || async { "we are home" }).middleware(
-                    Google2FaMiddleware::<TestUser>::new().on_challenge(|ctx| {
+                route
+                    .get("/home", |auth: laravel::auth::Auth<TestUser>| async move {
+                        let suffix = match auth.user().await? {
+                            Some(user) => format!("user:{}", user.id),
+                            None => "guest".to_owned(),
+                        };
+                        Ok::<_, laravel::Error>(format!("we are home ({suffix})"))
+                    })
+                    .middleware(Google2FaMiddleware::<TestUser>::new().on_challenge(|ctx| {
                         Response::new(format!("challenge:{}:{}", ctx.status.as_u16(), ctx.message))
                             .with_status(ctx.status)
-                    }),
-                );
+                    }));
                 route
                     .post("/verify", || async { "google2fa passed" })
                     .middleware(Google2FaMiddleware::<TestUser>::new());
@@ -710,20 +738,87 @@ async fn middleware_invalidates_approval_on_account_switch_rotation_and_malforme
     reenrolled_home.assert_ok();
     reenrolled_home.assert_see("challenge:200:");
 
-    // 6. Remember-me login via `login_via_remember_user` uses the exact same subject binding as
-    //    `Google2FaMiddleware`, unlocking protected routes for User 1 but not User 2.
+    // 6. Guest transition in the same session clears stale 2FA approval so logging back in as the
+    //    same user requires a fresh OTP.
     let remembered = app.post("/remember/1").await;
     remembered.assert_ok();
     app.get("/home")
         .with_cookies_from(&remembered)
         .await
         .assert_see("we are home");
-    let switch_after_remember = app.post("/login/2").with_cookies_from(&remembered).await;
+    let dropped = app.post("/drop-auth").with_cookies_from(&remembered).await;
+    dropped.assert_ok();
+    // Guest request passes through AND clears stale 2FA approval.
+    let guest_home = app.get("/home").with_cookies_from(&dropped).await;
+    guest_home.assert_ok();
+    guest_home.assert_see("we are home (guest)");
+    // Re-authenticating as User 1 in that session must challenge again.
+    let relogin1 = app.post("/login/1").with_cookies_from(&guest_home).await;
+    relogin1.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&relogin1)
+        .await
+        .assert_see("challenge:200:");
+
+    // 7. Remember-me login via `login_via_remember_user` uses the exact same subject binding as
+    //    `Google2FaMiddleware`, unlocking protected routes for User 1 but not User 2.
+    let remembered_again = app.post("/remember/1").await;
+    remembered_again.assert_ok();
+    app.get("/home")
+        .with_cookies_from(&remembered_again)
+        .await
+        .assert_see("we are home");
+    let switch_after_remember = app.post("/login/2").with_cookies_from(&remembered_again).await;
     switch_after_remember.assert_ok();
     app.get("/home")
         .with_cookies_from(&switch_after_remember)
         .await
         .assert_see("challenge:200:");
+
+    // 8. Even when 2FA is disabled, guest and unenrolled HTTP requests still clear stale
+    //    session approval so re-enabling 2FA later cannot revive an old approval.
+    let disabled_users = MutableUsers::new([TestUser {
+        id: 1,
+        secret: Some(SECRET.to_owned()),
+    }]);
+    let disabled_app =
+        build_mutable_http_app(disabled_users.clone(), Google2FaConfig::new().with_enabled(false));
+    let seeded_guest = disabled_app.post("/remember/1").await;
+    seeded_guest.assert_ok();
+    disabled_app
+        .get("/has-g2fa-session")
+        .with_cookies_from(&seeded_guest)
+        .await
+        .assert_see("has-g2fa:true");
+    let dropped_disabled = disabled_app
+        .post("/drop-auth")
+        .with_cookies_from(&seeded_guest)
+        .await;
+    dropped_disabled.assert_ok();
+    let guest_disabled = disabled_app
+        .get("/home")
+        .with_cookies_from(&dropped_disabled)
+        .await;
+    guest_disabled.assert_see("we are home (guest)");
+    disabled_app
+        .get("/has-g2fa-session")
+        .with_cookies_from(&guest_disabled)
+        .await
+        .assert_see("has-g2fa:false");
+
+    let seeded_unenrolled = disabled_app.post("/remember/1").await;
+    seeded_unenrolled.assert_ok();
+    disabled_users.set_secret(1, None);
+    let unenrolled_disabled = disabled_app
+        .get("/home")
+        .with_cookies_from(&seeded_unenrolled)
+        .await;
+    unenrolled_disabled.assert_see("we are home (user:1)");
+    disabled_app
+        .get("/has-g2fa-session")
+        .with_cookies_from(&unenrolled_disabled)
+        .await
+        .assert_see("has-g2fa:false");
 
     Ok(())
 }
@@ -775,16 +870,57 @@ fn authenticator_clears_approval_on_secret_change_and_enforces_atomic_counter_ad
         None
     );
 
-    // Removing the secret clears the cached approval so restoring the same secret requires OTP again.
+    // Removing the secret clears the cached approval even when `via_remember = false` or 2FA is
+    // temporarily disabled, so restoring the same secret requires OTP again.
     {
         let mut auth = Authenticator::boot(&service, &mut session);
         assert_eq!(
             auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
             OtpStatus::Valid
         );
+        assert!(!auth.login_via_remember(false, "user-1", None, NOW)?);
+        assert!(!auth.is_authenticated("user-1", Some(SECRET), None, NOW)?);
+
+        assert_eq!(
+            auth.check_otp("user-1", SECRET, Some("410272"), NOW)?,
+            OtpStatus::Valid
+        );
         assert!(auth.is_authenticated("user-1", None, None, NOW)?);
         assert!(!auth.is_authenticated("user-1", Some(SECRET), None, NOW)?);
     }
+
+    // Even while 2FA is disabled, unenrolled checks clear any stale approval in the session.
+    let disabled_service = Google2FaService::new(Google2FaConfig::new().with_enabled(false));
+    {
+        let mut auth = Authenticator::boot(&service, &mut session);
+        assert_eq!(
+            auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
+            OtpStatus::Valid
+        );
+    }
+    {
+        let mut disabled_auth = Authenticator::boot(&disabled_service, &mut session);
+        assert!(disabled_auth.can_pass_without_checking_otp("user-1", None, NOW)?);
+    }
+    assert_eq!(
+        session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
+        None
+    );
+    {
+        let mut auth = Authenticator::boot(&service, &mut session);
+        assert_eq!(
+            auth.check_otp("user-1", SECRET, Some("512396"), NOW)?,
+            OtpStatus::Valid
+        );
+    }
+    {
+        let mut disabled_auth = Authenticator::boot(&disabled_service, &mut session);
+        assert!(disabled_auth.is_authenticated("user-1", None, None, NOW)?);
+    }
+    assert_eq!(
+        session.get_bool(&format!("google2fa.{SESSION_AUTH_PASSED}")),
+        None
+    );
 
     // Simulate a backing store where a concurrent request already advanced `otp_timestamp`
     // between read and write (`advance_u64_if_greater` returns false).

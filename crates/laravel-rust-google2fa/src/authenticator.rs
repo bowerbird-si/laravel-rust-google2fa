@@ -463,13 +463,13 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         user_secret: Option<&str>,
         now_unix_secs: u64,
     ) -> Result<bool, Google2FaError> {
-        if !via_remember {
-            return Ok(false);
-        }
         let Some(secret) = user_secret.filter(|s| !s.is_empty()) else {
             self.logout();
             return Ok(false);
         };
+        if !via_remember {
+            return Ok(false);
+        }
         self.login(subject, secret, now_unix_secs)?;
         Ok(true)
     }
@@ -587,13 +587,13 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         user_secret: Option<&str>,
         now_unix_secs: u64,
     ) -> Result<bool, Google2FaError> {
-        if !self.service.config().enabled() {
-            return Ok(true);
-        }
         let Some(secret) = user_secret.filter(|s| !s.is_empty()) else {
             self.logout();
             return Ok(true);
         };
+        if !self.service.config().enabled() {
+            return Ok(true);
+        }
         self.two_factor_auth_still_valid(subject, secret, now_unix_secs)
     }
 
@@ -717,13 +717,13 @@ impl<'a, S: TwoFactorSession> Authenticator<'a, S> {
         otp_input: Option<&str>,
         now_unix_secs: u64,
     ) -> Result<bool, AuthenticatorError> {
-        if !self.service.config().enabled() {
-            return Ok(true);
-        }
         let Some(secret) = user_secret.filter(|s| !s.is_empty()) else {
             self.logout();
             return Ok(true);
         };
+        if !self.service.config().enabled() {
+            return Ok(true);
+        }
         if self.two_factor_auth_still_valid(subject, secret, now_unix_secs)? {
             return Ok(true);
         }
