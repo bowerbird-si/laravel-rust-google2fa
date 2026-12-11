@@ -3,7 +3,7 @@
 
 tagline = "RFC 6238 TOTP and RFC 4226 HOTP two-factor authentication for Rust and Laravel for Rust."
 lead = "Rust port of pragmarx/google2fa v9.1.0 and pragmarx/google2fa-laravel v3.0.1 verified against 96 PHP fixtures. Constant-time verification across the full window, zeroizing secret buffers, replay-safe counter tracking, and user-and-secret-bound Laravel middleware."
-install = "cargo add laravel-rust-google2fa"
+install = "cargo add laravel-rust-google2fa@0.2"
 
 [[feature]]
 title = "RFC 6238 TOTP and RFC 4226 HOTP"

@@ -2,7 +2,7 @@
 
 Rust port of `pragmarx/google2fa` v9.1.0 and `pragmarx/google2fa-laravel` v3.0.1: RFC 6238 TOTP and RFC 4226 HOTP for Laravel for Rust.
 
-`laravel-rust-google2fa-core` provides constant-time TOTP/HOTP generation, verification, canonical Base32 handling, and `otpauth://` URIs with zero framework dependencies. `laravel-rust-google2fa` adds `Google2FaServiceProvider`, `Google2FaConfig`, `Authenticator`, and stateful/stateless middleware for Laravel for Rust `0.2`, verified against 96 PHP fixtures.
+`laravel-rust-google2fa-core` provides constant-time TOTP/HOTP generation, verification, canonical Base32 handling, and `otpauth://` URIs with zero framework dependencies. `laravel-rust-google2fa` adds `Google2FaServiceProvider`, `Google2FaConfig`, `Authenticator`, and stateful/stateless middleware for Laravel for Rust `0.3`, verified against 96 PHP fixtures.
 
 Community package, not affiliated with Laravel.
 

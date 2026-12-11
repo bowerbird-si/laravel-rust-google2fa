@@ -155,11 +155,7 @@ impl Google2FaConfig {
     /// use laravel::config::Env;
     /// use laravel_rust_google2fa::Google2FaConfig;
     ///
-    /// let mut env = Env::from_process();
-    /// env.set(vec![
-    ///     ("OTP_ENABLED".to_owned(), "maybe".to_owned()),
-    ///     ("OTP_KEEP_ALIVE".to_owned(), "off".to_owned()),
-    /// ]);
+    /// let env = Env::from_iter([("OTP_ENABLED", "maybe"), ("OTP_KEEP_ALIVE", "off")]);
     /// let config = Google2FaConfig::from_env(&env);
     /// assert!(config.enabled());
     /// assert!(!config.keep_alive());

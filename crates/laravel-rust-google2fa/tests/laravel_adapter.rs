@@ -137,12 +137,11 @@ async fn provider_respects_config_and_shares_singleton_service() -> Result<(), G
 
 #[tokio::test]
 async fn provider_seeds_default_config_from_env() {
-    let mut env = Env::from_process();
-    env.set(vec![
-        ("OTP_ENABLED".to_owned(), "false".to_owned()),
-        ("OTP_LIFETIME".to_owned(), "15".to_owned()),
-        ("OTP_KEEP_ALIVE".to_owned(), "false".to_owned()),
-        ("OTP_THROW_EXCEPTION".to_owned(), "false".to_owned()),
+    let env = Env::from_iter([
+        ("OTP_ENABLED", "false"),
+        ("OTP_LIFETIME", "15"),
+        ("OTP_KEEP_ALIVE", "false"),
+        ("OTP_THROW_EXCEPTION", "false"),
     ]);
     let cfg = Google2FaConfig::from_env(&env);
     assert!(!cfg.enabled());
@@ -423,11 +422,10 @@ async fn middleware_bypasses_when_disabled_or_user_not_activated() {
 
 #[test]
 fn from_env_accepts_framework_booleans_and_reports_invalid_values() {
-    let mut env = Env::from_process();
-    env.set(vec![
-        ("OTP_ENABLED".to_owned(), "(false)".to_owned()),
-        ("OTP_KEEP_ALIVE".to_owned(), "off".to_owned()),
-        ("OTP_THROW_EXCEPTION".to_owned(), "no".to_owned()),
+    let env = Env::from_iter([
+        ("OTP_ENABLED", "(false)"),
+        ("OTP_KEEP_ALIVE", "off"),
+        ("OTP_THROW_EXCEPTION", "no"),
     ]);
     let cfg = Google2FaConfig::from_env(&env);
     assert!(!cfg.enabled());
@@ -436,11 +434,7 @@ fn from_env_accepts_framework_booleans_and_reports_invalid_values() {
     assert!(env.validate().is_ok());
 
     // Unparseable values keep the fail-closed defaults and are reported by `Env::validate`.
-    let mut env = Env::from_process();
-    env.set(vec![
-        ("OTP_ENABLED".to_owned(), "disabled".to_owned()),
-        ("OTP_LIFETIME".to_owned(), "15m".to_owned()),
-    ]);
+    let env = Env::from_iter([("OTP_ENABLED", "disabled"), ("OTP_LIFETIME", "15m")]);
     let cfg = Google2FaConfig::from_env(&env);
     assert!(cfg.enabled());
     assert_eq!(cfg.lifetime(), 0);

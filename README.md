@@ -8,13 +8,13 @@ Rust port of [`pragmarx/google2fa-laravel`](https://github.com/antonioribeiro/go
 
 It produces the same OTP codes, Base32 handling, and `otpauth://` URIs as PHP, verified against fixtures that PHP itself generates.
 
-**Status:** alpha (`0.1.0`), active development.
+**Status:** alpha (`0.2.0`), active development.
 
 ## Quick start
 
 ```toml
 [dependencies]
-laravel-rust-google2fa = "0.1"
+laravel-rust-google2fa = "0.2"
 ```
 
 ```rust
@@ -72,7 +72,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 - **Strict Base32, prefix handling, bounds, 64-bit counters, and URI validation:** Rust caps secrets at `1024` characters (checked before encoding prefixes) and verification windows at `60`, accepts only `1..=10` digits and a period of at least 1 second, rejects non-canonical trailing Base32 bits and invalid unpadded lengths (`len % 8` in `{1, 3, 6}`), encodes a single-byte `b"0"` prefix to `"GA"` (PHP treats `"0"` as empty), encodes full 64-bit big-endian HOTP counters per RFC 4226/6238 (PHP packs 32 bits; the two agree up to `u32::MAX`), and never checks time-steps below `0` (PHP does when `timestamp - window < 0`, which only happens in the first minutes of 1970). `get_qr_code_url` rejects ASCII control characters in `company` and `holder`, rejects invalid secrets, and writes the secret in uppercase (PHP inserts it as given).
 - **`verify_key_newer` return type:** Returns `Result<Option<u64>, Google2FaError>` (always returning `Some(matched_counter)` on match, even when `old_timestamp` is `None`) instead of PHP's untyped `bool|int`.
 - **Bound, fail-closed 2FA sessions and body-only OTP input:** cached 2FA approvals are bound to the authenticated user ID and a digest of the active TOTP secret (`google2fa.auth_binding`), so switching accounts, rotating a secret, or encountering a malformed stored secret clears stale approval. With a non-zero `lifetime`, a session that has `auth_passed` but no `auth_time` counts as expired (PHP treats it as fresh), and absolute minute differences expire sessions on clock rollbacks larger than `lifetime`. The middleware reads `one_time_password` from the JSON or form body only, never from the query string, so codes stay out of access logs.
-- **Laravel integration (`Facade`, Blade views, dynamic column lookup, Laravel 5.3 events):** Adapted to Laravel for Rust `0.2` idioms using `Google2FaServiceProvider`, container-resolved `Google2FaService`, `HasTwoFactorSecret`, typed `Google2FaConfig`, and a configurable `.on_challenge(...)` responder on `Google2FaMiddleware` and `Google2FaStatelessMiddleware`.
+- **Laravel integration (`Facade`, Blade views, dynamic column lookup, Laravel 5.3 events):** Adapted to Laravel for Rust `0.3` idioms using `Google2FaServiceProvider`, container-resolved `Google2FaService`, `HasTwoFactorSecret`, typed `Google2FaConfig`, and a configurable `.on_challenge(...)` responder on `Google2FaMiddleware` and `Google2FaStatelessMiddleware`.
 
 ## Installation and configuration
 
@@ -84,7 +84,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-google2fa/blob/main
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
 | `laravel-rust-google2fa-core` | none | — | — | 1.99 |
-| `laravel-rust-google2fa` | `laravel-rust` 0.2 | 0.2.0 | 0.2.0 | 1.99 |
+| `laravel-rust-google2fa` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->

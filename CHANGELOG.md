@@ -6,6 +6,42 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+Requires `laravel-rust` 0.3 (was 0.2).
+
+### Changed
+
+- **Breaking:** requires `laravel-rust` 0.3 (was 0.2).
+- Use the framework’s `Env::from_iter` for isolated configuration tests and the
+  `Google2FaConfig::from_env` example. The adapter’s runtime API is unchanged.
+
+### Migration from 0.1
+
+Update both dependencies in your application's `Cargo.toml`.
+
+Before
+
+```toml
+[dependencies]
+laravel-rust = "0.2"
+laravel-rust-google2fa = "0.1"
+```
+
+After
+
+```toml
+[dependencies]
+laravel-rust = "0.3"
+laravel-rust-google2fa = "0.2"
+```
+
+If your tests built an `Env` with `Env::set`, construct it from key-value pairs with
+`Env::from_iter` instead.
+
+If you use the framework-free `laravel-rust-google2fa-core` directly, change its version to
+`"0.2"`. It still does not require the framework.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added

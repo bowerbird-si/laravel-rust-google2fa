@@ -102,7 +102,7 @@ otpauth://totp/{rawurlencode(company)}:{rawurlencode(holder)}?secret={secret}&is
 
 ## 3. Laravel Adapter Crate (`laravel-rust-google2fa`)
 
-Re-exports all public items from `laravel-rust-google2fa-core` and adds the `laravel-rust` 0.2 integration matching `pragmarx/google2fa-laravel` v3.0.1:
+Re-exports all public items from `laravel-rust-google2fa-core` and adds the `laravel-rust` 0.3 integration matching `pragmarx/google2fa-laravel` v3.0.1:
 
 - `Google2FaConfig` & `ErrorMessages`: typed configuration matching every key in `config/google2fa.php` (`enabled`, `lifetime`, `keep_alive`, `session_var`, `otp_input`, `window`, `forbid_old_passwords`, `throw_exceptions`, `error_messages`) plus core TOTP settings, with `from_env(&Env)` reading `OTP_ENABLED`, `OTP_LIFETIME`, `OTP_KEEP_ALIVE`, and `OTP_THROW_EXCEPTION`.
 - `Google2FaService`: application singleton exposing the configured `Google2Fa` engine and config.
@@ -120,4 +120,4 @@ Re-exports all public items from `laravel-rust-google2fa-core` and adds the `lar
 3. **Strict Base32 decoding & bounded limits**: Rust enforces `MAX_SECRET_KEY_LENGTH` (`1024`), `MAX_WINDOW` (`60`), valid RFC 4648 unpadded lengths, and canonical zero trailing bits, whereas PHP accepts unbounded windows/lengths and silently ignores trailing bits in non-canonical Base32 strings.
 4. **URI parameter validation in `get_qr_code_url`**: Rust validates `secret` and rejects ASCII control characters in `company` and `holder` to prevent URI/query injection, returning `Result<String, Google2FaError>`.
 5. **`verify_key_newer` return type**: Rust returns `Result<Option<u64>, Google2FaError>` (always yielding the matched time-step counter even when `old_timestamp` is `None`), replacing PHP's untyped `bool|int` return value.
-6. **Laravel middleware, views, events, and facades**: Adapted to `laravel-rust` 0.2 idioms (`ServiceProvider`, `Middleware`, `HasTwoFactorSecret` trait, typed `Google2FaConfig`, configurable challenge responder) instead of PHP's dynamic Eloquent column lookup, Blade views, global `Facade`, and Laravel 5.3 compatibility events.
+6. **Laravel middleware, views, events, and facades**: Adapted to `laravel-rust` 0.3 idioms (`ServiceProvider`, `Middleware`, `HasTwoFactorSecret` trait, typed `Google2FaConfig`, configurable challenge responder) instead of PHP's dynamic Eloquent column lookup, Blade views, global `Facade`, and Laravel 5.3 compatibility events.

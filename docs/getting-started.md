@@ -6,7 +6,7 @@ Install `laravel-rust-google2fa`, generate a Base32 TOTP secret, build an `otpau
 
 | Crate | Framework dependency | Use when |
 | --- | --- | --- |
-| `laravel-rust-google2fa` | `laravel-rust` 0.2 | Adding 2FA services, session state, and route middleware to a Laravel for Rust app. |
+| `laravel-rust-google2fa` | `laravel-rust` 0.3 | Adding 2FA services, session state, and route middleware to a Laravel for Rust app. |
 | `laravel-rust-google2fa-core` | none | Using constant-time TOTP/HOTP, canonical Base32, and `otpauth://` URIs in any Rust project. |
 
 Both crates enforce `#![forbid(unsafe_code)]` and match `pragmarx/google2fa` v9.1.0 across 96 PHP fixtures.
@@ -23,14 +23,14 @@ Or add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
-laravel-rust-google2fa = "0.1"
+laravel-rust-google2fa = "0.2"
 ```
 
 If you only need framework-free TOTP/HOTP primitives without `laravel-rust`:
 
 ```toml
 [dependencies]
-laravel-rust-google2fa-core = "0.1"
+laravel-rust-google2fa-core = "0.2"
 ```
 
 ## Quick example
