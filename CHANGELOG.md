@@ -14,7 +14,7 @@ Requires `laravel-rust` 0.3 (was 0.2).
 
 - **Breaking:** requires `laravel-rust` 0.3 (was 0.2).
 - Use the framework’s `Env::from_iter` for isolated configuration tests and the
-  `Google2FaConfig::from_env` example. The adapter’s runtime API is unchanged.
+  `Google2FaConfig::from_env` example. The adapter’s runtime behavior is unchanged.
 
 ### Migration from 0.1
 

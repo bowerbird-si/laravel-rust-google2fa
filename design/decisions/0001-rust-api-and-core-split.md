@@ -2,7 +2,6 @@
 
 - **Date:** 2026-12-07
 - **Status:** Accepted
-- **Issue:** GIN-4312
 
 ## Context
 
