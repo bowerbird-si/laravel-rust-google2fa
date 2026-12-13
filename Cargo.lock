@@ -1701,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-google2fa"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "laravel-rust",
  "laravel-rust-google2fa-core",
@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-google2fa-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom 0.4.4",
  "hmac",

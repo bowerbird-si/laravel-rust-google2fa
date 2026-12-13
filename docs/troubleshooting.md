@@ -24,7 +24,7 @@ Diagnose `Google2FaError` and `AuthenticatorError` variants, body-only OTP input
 
 ### Middleware returns `400 Bad Request` even though `?one_time_password=123456` is in the URL
 
-- **Cause:** Unlike PHP's `$request->input()`, `Google2FaMiddleware` and `Google2FaStatelessMiddleware` read `one_time_password` exclusively from a JSON (`application/json`) or form (`application/x-www-form-urlencoded`) POST body so OTP codes never leak into access logs or referrer headers.
+- **Cause:** The middlewares read `one_time_password` only from a JSON or form POST body, not from the query string.
 - **Fix:** Send the OTP in the request body instead of the query string:
 
 ```json
