@@ -14,7 +14,7 @@ It produces the same OTP codes, Base32 handling, and `otpauth://` URIs as PHP, v
 
 ```toml
 [dependencies]
-laravel-rust-google2fa = "0.2"
+laravel-rust-google2fa = "0.3"
 ```
 
 ```rust
@@ -84,7 +84,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-google2fa/blob/main
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
 | `laravel-rust-google2fa-core` | none | — | — | 1.99 |
-| `laravel-rust-google2fa` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
+| `laravel-rust-google2fa` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
@@ -92,6 +92,9 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-google2fa/blob/main
 <!-- /kit:counts -->
 
 <!-- kit:related -->
+## Related packages
+
+- [`laravel-go-google2fa`](https://github.com/bowerbird-si/laravel-go-google2fa): the Go version of this package.
 <!-- /kit:related -->
 
 ## Contributing
