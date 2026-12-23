@@ -1,7 +1,7 @@
 # laravel-rust-google2fa
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-google2fa/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-google2fa/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-google2fa?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-google2fa) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-google2fa?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-google2fa) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2096%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-google2fa/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-google2fa/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-google2fa?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-google2fa) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-google2fa?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-google2fa) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2096%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Rust port of [`pragmarx/google2fa-laravel`](https://github.com/antonioribeiro/google2fa-laravel) (and [`pragmarx/google2fa`](https://github.com/antonioribeiro/google2fa)): RFC 6238 TOTP and RFC 4226 HOTP two-factor authentication for Laravel for Rust.
@@ -14,7 +14,7 @@ It produces the same OTP codes, Base32 handling, and `otpauth://` URIs as PHP, v
 
 ```toml
 [dependencies]
-laravel-rust-google2fa = "0.3"
+laravel-rust-google2fa = "0.4"
 ```
 
 ```rust
@@ -72,7 +72,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 - **Strict Base32, prefix handling, bounds, 64-bit counters, and URI validation:** Rust caps secrets at `1024` characters (checked before encoding prefixes) and verification windows at `60`, accepts only `1..=10` digits and a period of at least 1 second, rejects non-canonical trailing Base32 bits and invalid unpadded lengths (`len % 8` in `{1, 3, 6}`), encodes a single-byte `b"0"` prefix to `"GA"` (PHP treats `"0"` as empty), encodes full 64-bit big-endian HOTP counters per RFC 4226/6238 (PHP packs 32 bits; the two agree up to `u32::MAX`), and never checks time-steps below `0` (PHP does when `timestamp - window < 0`, which only happens in the first minutes of 1970). `get_qr_code_url` rejects ASCII control characters in `company` and `holder`, rejects invalid secrets, and writes the secret in uppercase (PHP inserts it as given).
 - **`verify_key_newer` return type:** Returns `Result<Option<u64>, Google2FaError>` (always returning `Some(matched_counter)` on match, even when `old_timestamp` is `None`) instead of PHP's untyped `bool|int`.
 - **Bound, fail-closed 2FA sessions and body-only OTP input:** cached 2FA approvals are bound to the authenticated user ID and a digest of the active TOTP secret (`google2fa.auth_binding`), so switching accounts, rotating a secret, or encountering a malformed stored secret clears stale approval. With a non-zero `lifetime`, a session that has `auth_passed` but no `auth_time` counts as expired (PHP treats it as fresh), and absolute minute differences expire sessions on clock rollbacks larger than `lifetime`. The middleware reads `one_time_password` from the JSON or form body only, never from the query string, so codes stay out of access logs.
-- **Laravel integration (`Facade`, Blade views, dynamic column lookup, Laravel 5.3 events):** Adapted to Laravel for Rust `0.3` idioms using `Google2FaServiceProvider`, container-resolved `Google2FaService`, `HasTwoFactorSecret`, typed `Google2FaConfig`, and a configurable `.on_challenge(...)` responder on `Google2FaMiddleware` and `Google2FaStatelessMiddleware`.
+- **Laravel integration (`Facade`, Blade views, dynamic column lookup, Laravel 5.3 events):** Adapted to Laravel for Rust `0.5` idioms using `Google2FaServiceProvider`, container-resolved `Google2FaService`, `HasTwoFactorSecret`, typed `Google2FaConfig`, and a configurable `.on_challenge(...)` responder on `Google2FaMiddleware` and `Google2FaStatelessMiddleware`.
 
 ## Installation and configuration
 
@@ -84,7 +84,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-google2fa/blob/main
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
 | `laravel-rust-google2fa-core` | none | — | — | 1.99 |
-| `laravel-rust-google2fa` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
+| `laravel-rust-google2fa` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
